@@ -1,0 +1,38 @@
+{
+  "name": "biometrico-api-sanjines",
+  "version": "1.0.0",
+  "description": "API REST bajo arquitectura MRC (Model, Route, Controller) con Node.js, Express 5 y MySQL para BioCheck Sanjinés",
+  "main": "app.js",
+  "type": "commonjs",
+  "scripts": {
+    "dev": "nodemon app.js",
+    "start": "node app.js",
+    "db:init": "node database/initDb.js",
+    "test": "node --test --test-concurrency=1 tests/*.test.js"
+  },
+  "keywords": [
+    "biocheck",
+    "express",
+    "mysql",
+    "mrc",
+    "api-rest"
+  ],
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "exceljs": "^4.4.0",
+    "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.5.0",
+    "mysql2": "^3.14.0",
+    "pdfkit": "^0.21.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

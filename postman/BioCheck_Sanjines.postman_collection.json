@@ -1,0 +1,3134 @@
+{
+  "info": {
+    "_postman_id": "a6f0e41b-3911-4b26-9a10-biochecksanjines",
+    "name": "BioCheck Sanjines API (MRC)",
+    "description": "Coleccion oficial de pruebas Postman para el backend Node.js + Express 5 + MySQL de BioCheck Sanjines. Se amplia progresivamente en cada fase SDD.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3001/api",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "personalIdPrueba",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "usuarioIdPrueba",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "fechaAsistenciaPrueba",
+      "value": "2026-03-10",
+      "type": "string"
+    },
+    {
+      "key": "tokenDirectora",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "justificacionIdPrueba",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "justificacionCancelarId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Fase 0 - Salud y Conexion MySQL",
+      "item": [
+        {
+          "name": "GET /api/health - Verificar servidor y MySQL",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Estado HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Respuesta JSON valida y MySQL conectado', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(true);",
+                  "  pm.expect(body.dbStatus).to.eql('connected');",
+                  "  pm.expect(body.database).to.eql('bd_biocheck_web_sanjines');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/ruta-inexistente - Validar 404 estructurado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Estado HTTP 404 en ruta desconocida', function () {",
+                  "  pm.response.to.have.status(404);",
+                  "});",
+                  "pm.test('Formato de error consistente', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(false);",
+                  "  pm.expect(body.error).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ruta-inexistente",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ruta-inexistente"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Fase 1 - Auth JWT y Catalogos Base",
+      "item": [
+        {
+          "name": "POST /api/auth/login - Iniciar sesion (Admin, guarda token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Estado HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('Devuelve JWT y perfil sin contrasena', function () {",
+                  "  pm.expect(body.ok).to.eql(true);",
+                  "  pm.expect(body.token).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.usuario.rol.nombre_rol).to.eql('Administrador');",
+                  "  pm.expect(body.usuario).to.not.have.property('contrasena');",
+                  "});",
+                  "if (body.token) {",
+                  "  pm.collectionVariables.set('token', body.token);",
+                  "  pm.environment.set('token', body.token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"admin123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/auth/login - Credenciales incorrectas (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rechaza credenciales invalidas con 401', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"clave_mala\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/auth/me - Perfil autenticado actual",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Estado HTTP 200 con Bearer valido', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Incluye cargo y nivel educativo (3FN JOIN)', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.usuario.personal.nivel).to.be.a('string');",
+                  "  pm.expect(body.usuario.personal.cargo.nombre_cargo).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH /api/auth/perfil - Actualizar celular propio",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Actualiza celular correctamente (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.usuario.celular).to.eql('71829324');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"celular\": \"71829324\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/perfil",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "perfil"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/cargos - Listar 9 cargos oficiales",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 9 cargos', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.length).to.eql(9);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/cargos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "cargos"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/roles - Listar 4 roles RBAC (solo Admin/Directora)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 4 roles oficiales', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.length).to.eql(4);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/roles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "roles"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/servicios - Listar catalogo 3FN t_servicio_educativo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 3 servicios educativos 3FN', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.length).to.eql(3);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/servicios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "servicios"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/turnos - Listar turnos y tolerancia",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 2 turnos con tolerancia', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.length).to.eql(2);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/turnos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "turnos"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/auth/logout - Cerrar sesion auditada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cierre de sesion correcto (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().ok).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Fase 2 - Gestion de Personal y Huellas Biometricas",
+      "item": [
+        {
+          "name": "GET /api/personal - Listar nomina (35 funcionarios con nivel 3FN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Estado HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Devuelve al menos 35 funcionarios con cargo y nivel', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(true);",
+                  "  pm.expect(body.data.length).to.be.at.least(35);",
+                  "  pm.expect(body.data[0].nivel).to.be.a('string');",
+                  "  pm.expect(body.data[0].cargo.nombre_cargo).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/personal",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "personal"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/personal - Crear funcionario de prueba (guarda personalIdPrueba)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Creado correctamente (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('Resuelve FK 3FN Inicial -> 40111', function () {",
+                  "  pm.expect(body.data.servicio).to.eql('40111');",
+                  "  pm.expect(body.data.nivel).to.eql('Inicial');",
+                  "});",
+                  "if (body.data && body.data.id_personal) {",
+                  "  pm.collectionVariables.set('personalIdPrueba', String(body.data.id_personal));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombres\": \"Lucia Postman\",\n  \"apellido_paterno\": \"Quispe\",\n  \"apellido_materno\": \"Mamani\",\n  \"ci\": \"99441122\",\n  \"rda\": \"88441122\",\n  \"celular\": \"71112233\",\n  \"id_cargo\": 2,\n  \"nivel\": \"Inicial\",\n  \"especialidad\": \"ED. INICIAL\",\n  \"formacion\": \"Maestro Normalista\",\n  \"categoria\": \"2da\",\n  \"anos_servicio\": 5,\n  \"asignatura_grado\": \"MAEI Prueba\",\n  \"item\": 99441,\n  \"carga_horaria\": 88\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/personal",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "personal"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/personal - Rechazar CI duplicado (409 Conflict)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rechaza CI duplicado con 409', function () {",
+                  "  pm.response.to.have.status(409);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombres\": \"Duplicado\",\n  \"apellido_paterno\": \"Prueba\",\n  \"ci\": \"99441122\",\n  \"rda\": \"77441122\",\n  \"id_cargo\": 2,\n  \"nivel\": \"Primario\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/personal",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "personal"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PUT /api/personal/:id - Actualizar funcionario y cambiar nivel a Primario",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Actualizado (200) y servicio 40112', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data.servicio).to.eql('40112');",
+                  "  pm.expect(body.data.nivel).to.eql('Primario');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombres\": \"Lucia Postman Editada\",\n  \"apellido_paterno\": \"Quispe\",\n  \"apellido_materno\": \"Mamani\",\n  \"ci\": \"99441122\",\n  \"rda\": \"88441122\",\n  \"celular\": \"72223344\",\n  \"id_cargo\": 2,\n  \"nivel\": \"Primario\",\n  \"carga_horaria\": 88\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/personal/{{personalIdPrueba}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "personal",
+                "{{personalIdPrueba}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/personal/:id/huellas - Enrolar dedo 3 (Indice Derecho)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Huella enrolada (201 o 200)', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "  pm.expect(pm.response.json().ok).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numero_dedo\": 3,\n  \"calidad_muestra\": 99\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/personal/{{personalIdPrueba}}/huellas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "personal",
+                "{{personalIdPrueba}}",
+                "huellas"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/personal/:id/huellas - Consultar huellas (sin BLOB)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve metadatos sin plantilla_fmd', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.total).to.be.at.least(1);",
+                  "  pm.expect(body.data[0]).to.not.have.property('plantilla_fmd');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/personal/{{personalIdPrueba}}/huellas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "personal",
+                "{{personalIdPrueba}}",
+                "huellas"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE /api/personal/:id/huellas/3 - Eliminar huella enrolada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Huella eliminada (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().ok).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/personal/{{personalIdPrueba}}/huellas/3",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "personal",
+                "{{personalIdPrueba}}",
+                "huellas",
+                "3"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE /api/personal/:id - Aplicar baja logica al funcionario de prueba",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Baja logica aplicada sin borrado fisico (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(true);",
+                  "  pm.expect(body.modo).to.eql('baja_logica');",
+                  "  pm.expect(body.data.estado_laboral).to.eql('Baja Lógica');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/personal/{{personalIdPrueba}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "personal",
+                "{{personalIdPrueba}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Fase 3 - Gestion de Usuarios y Auditoria",
+      "item": [
+        {
+          "name": "GET /api/usuarios - Listar cuentas institucionales (sin secretos)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Estado HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Devuelve al menos 4 cuentas sin contrasena ni salt', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(true);",
+                  "  pm.expect(body.data.length).to.be.at.least(4);",
+                  "  pm.expect(body.data[0]).to.not.have.property('contrasena');",
+                  "  pm.expect(body.data[0]).to.not.have.property('salt');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/usuarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "usuarios"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/usuarios - Crear cuenta de prueba para personal ID 3 (guarda usuarioIdPrueba)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cuenta creada (201) o ya existente 1:1 (409)', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([201, 409]);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "if (pm.response.code === 201 && body.data && body.data.id_usuario) {",
+                  "  pm.collectionVariables.set('usuarioIdPrueba', String(body.data.id_usuario));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id_personal\": 3,\n  \"id_rol\": 4,\n  \"nombre_usuario\": \"rosmery.flores\",\n  \"clave\": \"ClavePrueba123\",\n  \"estado\": \"Activo\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/usuarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "usuarios"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/usuarios - Rechazar duplicado 1:1 del mismo funcionario (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rechaza segundo usuario para mismo funcionario (409)', function () {",
+                  "  pm.response.to.have.status(409);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id_personal\": 1,\n  \"id_rol\": 1,\n  \"nombre_usuario\": \"duplicado_dir\",\n  \"clave\": \"ClavePrueba123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/usuarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "usuarios"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH /api/usuarios/:id/password - Restablecer contrasena (bcryptjs)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Contrasena restablecida (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().ok).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nueva_clave\": \"NuevaClave2026\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/usuarios/{{usuarioIdPrueba}}/password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "usuarios",
+                "{{usuarioIdPrueba}}",
+                "password"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH /api/usuarios/:id/estado - Suspender cuenta",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cuenta suspendida (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.estado).to.eql('Suspendido');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estado\": \"Suspendido\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/usuarios/{{usuarioIdPrueba}}/estado",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "usuarios",
+                "{{usuarioIdPrueba}}",
+                "estado"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE /api/usuarios/:id - Aplicar baja logica a la cuenta (Inactivo)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Baja logica aplicada sin borrado fisico (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.modo).to.eql('baja_logica');",
+                  "  pm.expect(body.data.estado).to.eql('Inactivo');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/usuarios/{{usuarioIdPrueba}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "usuarios",
+                "{{usuarioIdPrueba}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/auditoria - Consultar bitacora inmutable (JOIN 3FN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve eventos de auditoria con responsable y rol', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(true);",
+                  "  pm.expect(body.data.length).to.be.at.least(1);",
+                  "  pm.expect(body.data[0].nombre_responsable).to.be.a('string');",
+                  "  pm.expect(body.data[0].rol).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auditoria?limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auditoria"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/auditoria/resumen - KPIs y modulos de auditoria",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve resumen de severidades y modulos', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data.total).to.be.at.least(1);",
+                  "  pm.expect(body.data.modulos).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auditoria/resumen",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auditoria",
+                "resumen"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Fase 4 - Horarios y Turnos",
+      "item": [
+        {
+          "name": "GET /api/horarios/nomina - Listar nomina y estado horario 2026",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve nomina con resumen de asignados y pendientes (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(true);",
+                  "  pm.expect(body.gestion).to.eql(2026);",
+                  "  pm.expect(body.data.length).to.be.at.least(35);",
+                  "  pm.expect(body.resumen.totalPersonal).to.eql(body.data.length);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/horarios/nomina?gestion=2026",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "horarios",
+                "nomina"
+              ],
+              "query": [
+                {
+                  "key": "gestion",
+                  "value": "2026"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/horarios/personal/3 - Consultar matriz semanal de funcionario",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 5 dias semanales Lunes a Viernes (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(true);",
+                  "  pm.expect(body.data.length).to.eql(5);",
+                  "  pm.expect(body.data[0].diaSemana).to.eql('Lunes');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/horarios/personal/3?gestion=2026",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "horarios",
+                "personal",
+                "3"
+              ],
+              "query": [
+                {
+                  "key": "gestion",
+                  "value": "2026"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PUT /api/horarios/personal/3 - Rechazar hora_salida <= hora_entrada (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rechaza incongruencia horaria con 400', function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"gestion\": 2026,\n  \"dias\": [\n    { \"diaSemana\": \"Lunes\", \"esLaboral\": true, \"horaEntrada\": \"12:30\", \"horaSalida\": \"08:00\", \"idTurno\": 1 }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/horarios/personal/3",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "horarios",
+                "personal",
+                "3"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PUT /api/horarios/personal/3 - Guardar matriz semanal (sin duplicar t_horario)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Guarda programacion semanal con transaccion atomica (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(true);",
+                  "  pm.expect(body.totalAsignados).to.eql(5);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"gestion\": 2026,\n  \"dias\": [\n    { \"diaSemana\": \"Lunes\", \"esLaboral\": true, \"horaEntrada\": \"08:00\", \"horaSalida\": \"12:30\", \"idTurno\": 1 },\n    { \"diaSemana\": \"Martes\", \"esLaboral\": true, \"horaEntrada\": \"08:00\", \"horaSalida\": \"12:30\", \"idTurno\": 1 },\n    { \"diaSemana\": \"Miércoles\", \"esLaboral\": true, \"horaEntrada\": \"08:00\", \"horaSalida\": \"12:30\", \"idTurno\": 1 },\n    { \"diaSemana\": \"Jueves\", \"esLaboral\": true, \"horaEntrada\": \"08:00\", \"horaSalida\": \"12:30\", \"idTurno\": 1 },\n    { \"diaSemana\": \"Viernes\", \"esLaboral\": true, \"horaEntrada\": \"08:00\", \"horaSalida\": \"12:30\", \"idTurno\": 1 }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/horarios/personal/3",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "horarios",
+                "personal",
+                "3"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/horarios/masivo - Asignacion masiva por gestion (grupo de prueba)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Aplica asignacion masiva transaccional (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(true);",
+                  "  pm.expect(body.totalAfectados).to.eql(2);",
+                  "  pm.expect(body.totalDiasLaborales).to.eql(5);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"gestion\": 2026,\n  \"ids_personal\": [4, 5],\n  \"dias\": [\n    { \"diaSemana\": \"Lunes\", \"esLaboral\": true, \"horaEntrada\": \"08:00\", \"horaSalida\": \"12:30\", \"idTurno\": 1 },\n    { \"diaSemana\": \"Martes\", \"esLaboral\": true, \"horaEntrada\": \"08:00\", \"horaSalida\": \"12:30\", \"idTurno\": 1 },\n    { \"diaSemana\": \"Miércoles\", \"esLaboral\": true, \"horaEntrada\": \"08:00\", \"horaSalida\": \"12:30\", \"idTurno\": 1 },\n    { \"diaSemana\": \"Jueves\", \"esLaboral\": true, \"horaEntrada\": \"08:00\", \"horaSalida\": \"12:30\", \"idTurno\": 1 },\n    { \"diaSemana\": \"Viernes\", \"esLaboral\": true, \"horaEntrada\": \"08:00\", \"horaSalida\": \"12:30\", \"idTurno\": 1 }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/horarios/masivo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "horarios",
+                "masivo"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PUT /api/turnos/1 - Configurar tolerancia del turno (solo Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Actualiza tolerancia a 8 minutos (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data.tolerancia_minutos).to.eql(8);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tolerancia_minutos\": 8\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/turnos/1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "turnos",
+                "1"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PUT /api/turnos/1 - Restaurar tolerancia normativa a 5 minutos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Restaura tolerancia reglamentaria a 5 minutos (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data.tolerancia_minutos).to.eql(5);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tolerancia_minutos\": 5\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/turnos/1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "turnos",
+                "1"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Fase 5 - Asistencias y Terminal Kiosco",
+      "item": [
+        {
+          "name": "POST /api/asistencias/marcar - Rechazar dia sin horario laboral (Domingo -> 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rechaza marcacion en dia sin horario (422)', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.esRechazado).to.eql(true);",
+                  "  pm.expect(body.tipoMarca).to.eql('Rechazado');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id_personal\": 1,\n  \"fecha\": \"2026-03-08\",\n  \"hora\": \"08:00\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/asistencias/marcar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "asistencias",
+                "marcar"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/asistencias/marcar - Rechazar marcacion anticipada (07:20 -> 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rechaza ingreso anticipado fuera de ventana -30 min (422)', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.tipoMarca).to.eql('Anticipado');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id_personal\": 1,\n  \"fecha\": \"{{fechaAsistenciaPrueba}}\",\n  \"hora\": \"07:20\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/asistencias/marcar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "asistencias",
+                "marcar"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/asistencias/marcar - Registrar Entrada Puntual (07:55 -> 201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Registra Entrada Puntual con 0 min de atraso (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(true);",
+                  "  pm.expect(body.asistencia.tipo_marca).to.eql('Entrada');",
+                  "  pm.expect(body.asistencia.estado_asistencia).to.eql('Puntual');",
+                  "  pm.expect(body.asistencia.minutos_atraso).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id_personal\": 1,\n  \"fecha\": \"{{fechaAsistenciaPrueba}}\",\n  \"hora\": \"07:55\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/asistencias/marcar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "asistencias",
+                "marcar"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/asistencias/marcar - Rechazar Entrada duplicada (08:20 -> 409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Bloquea segunda entrada del mismo dia (409)', function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.tipoMarca).to.eql('Entrada Duplicada');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id_personal\": 1,\n  \"fecha\": \"{{fechaAsistenciaPrueba}}\",\n  \"hora\": \"08:20\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/asistencias/marcar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "asistencias",
+                "marcar"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/asistencias/marcar - Bloquear marcacion en clases/recreo (10:15 -> 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Bloquea marcacion intermedia en horario escolar (422)', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.tipoMarca).to.eql('Bloqueo Horario');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id_personal\": 1,\n  \"fecha\": \"{{fechaAsistenciaPrueba}}\",\n  \"hora\": \"10:15\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/asistencias/marcar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "asistencias",
+                "marcar"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/asistencias/marcar - Registrar Salida valida (12:35 -> 201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Registra Salida regular (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.asistencia.tipo_marca).to.eql('Salida');",
+                  "  pm.expect(body.asistencia.estado_asistencia).to.eql('Puntual');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id_personal\": 1,\n  \"fecha\": \"{{fechaAsistenciaPrueba}}\",\n  \"hora\": \"12:35\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/asistencias/marcar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "asistencias",
+                "marcar"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/asistencias/marcar - Entrada dentro de tolerancia (08:04 -> Puntual, 0 min)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Registra Entrada dentro de tolerancia como Puntual con 0 min de atraso (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.asistencia.estado_asistencia).to.eql('Puntual');",
+                  "  pm.expect(body.asistencia.minutos_atraso).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id_personal\": 2,\n  \"fecha\": \"{{fechaAsistenciaPrueba}}\",\n  \"hora\": \"08:04\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/asistencias/marcar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "asistencias",
+                "marcar"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/asistencias/marcar - Entrada con Atraso tras tolerancia (08:06 -> Atraso, 1 min)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Registra Entrada 6 min tarde como Atraso de 1 min descontando los 5 min de tolerancia (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.asistencia.estado_asistencia).to.eql('Atraso');",
+                  "  pm.expect(body.asistencia.minutos_atraso).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id_personal\": 3,\n  \"fecha\": \"{{fechaAsistenciaPrueba}}\",\n  \"hora\": \"08:06\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/asistencias/marcar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "asistencias",
+                "marcar"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/asistencias/metricas - Consultar KPIs reales de la jornada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Calcula metricas de puntualidad, atrasos reales y salidas (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(true);",
+                  "  pm.expect(body.data.totalJornadas).to.be.at.least(3);",
+                  "  pm.expect(body.data.totalPuntuales).to.be.at.least(2);",
+                  "  pm.expect(body.data.totalAtrasos).to.be.at.least(1);",
+                  "  pm.expect(body.data.totalSalidas).to.be.at.least(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/asistencias/metricas?fecha={{fechaAsistenciaPrueba}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "asistencias",
+                "metricas"
+              ],
+              "query": [
+                {
+                  "key": "fecha",
+                  "value": "{{fechaAsistenciaPrueba}}"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/asistencias/consolidadas - Consultar jornadas entrada/salida del dia",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consolida entrada y salida por funcionario (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(true);",
+                  "  pm.expect(body.data.length).to.be.at.least(3);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/asistencias/consolidadas?fecha={{fechaAsistenciaPrueba}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "asistencias",
+                "consolidadas"
+              ],
+              "query": [
+                {
+                  "key": "fecha",
+                  "value": "{{fechaAsistenciaPrueba}}"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Fase 6 - Justificaciones y Adjuntos Reales",
+      "item": [
+        {
+          "name": "GET /api/tipos-justificacion - Listar 5 tipos oficiales de licencia",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve 5 tipos de justificacion con regla requiere_adjunto (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(true);",
+                  "  pm.expect(body.data.length).to.eql(5);",
+                  "  pm.expect(body.data[0].requiere_adjunto).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tipos-justificacion",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tipos-justificacion"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/justificaciones - Rechazar Licencia Medica sin archivo adjunto (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Exige archivo obligatorio para Licencia Medica (400)', function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "id_personal",
+                  "value": "2",
+                  "type": "text"
+                },
+                {
+                  "key": "id_tipo_justificacion",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "fecha_inicio",
+                  "value": "2026-04-20",
+                  "type": "text"
+                },
+                {
+                  "key": "fecha_fin",
+                  "value": "2026-04-21",
+                  "type": "text"
+                },
+                {
+                  "key": "motivo",
+                  "value": "Prueba negativa de licencia medica sin respaldo adjunto.",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/justificaciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "justificaciones"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/justificaciones - Subir Licencia Medica con PDF real (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Guarda archivo fisico PDF y crea solicitud Pendiente (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(true);",
+                  "  pm.expect(body.data.estado_aprobacion).to.eql('Pendiente');",
+                  "  pm.expect(body.data.dias_solicitados).to.eql(2);",
+                  "  pm.expect(body.data.tiene_adjunto).to.eql(true);",
+                  "  pm.collectionVariables.set('justificacionIdPrueba', String(body.data.id_justificacion));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "id_personal",
+                  "value": "2",
+                  "type": "text"
+                },
+                {
+                  "key": "id_tipo_justificacion",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "fecha_inicio",
+                  "value": "2026-04-20",
+                  "type": "text"
+                },
+                {
+                  "key": "fecha_fin",
+                  "value": "2026-04-21",
+                  "type": "text"
+                },
+                {
+                  "key": "motivo",
+                  "value": "Reposo medico con certificado CNS por atencion ambulatoria de 2 dias.",
+                  "type": "text"
+                },
+                {
+                  "key": "archivo",
+                  "type": "file",
+                  "src": "d:/SEM 2-26/INF3911A - Desarrollo de aplicaciones web/Proyecto_web_biometrico/biometrico-api-sanjines/postman/comprobante_prueba.pdf"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/justificaciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "justificaciones"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/justificaciones - Listar solicitudes con dias_solicitados (3FN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Lista solicitudes enriquecidas con dias_solicitados (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(true);",
+                  "  pm.expect(body.data.length).to.be.at.least(1);",
+                  "  pm.expect(body.data[0].dias_solicitados).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/justificaciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "justificaciones"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/justificaciones/:id/adjunto - Descargar PDF autenticado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Sirve PDF autenticado con cabecera nosniff (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/pdf');",
+                  "  pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/justificaciones/{{justificacionIdPrueba}}/adjunto",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "justificaciones",
+                "{{justificacionIdPrueba}}",
+                "adjunto"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/auth/login - Login Directora (obtener tokenDirectora para dictamen)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Autentica Directora y guarda tokenDirectora (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.usuario.rol.nombre_rol).to.eql('Directora');",
+                  "  pm.collectionVariables.set('tokenDirectora', body.token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"directora\",\n  \"password\": \"admin123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH /api/justificaciones/:id/dictamen - Aprobar solicitud (Directora -> actualiza t_asistencia)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Directora aprueba y justifica 2 dias habiles en t_asistencia (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data.estado_aprobacion).to.eql('Aprobada');",
+                  "  pm.expect(body.diasJustificadosEnAsistencia).to.eql(2);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenDirectora}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"Aprobada\",\n  \"observacion\": \"Respaldo CNS validado por Direccion Institucional.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/justificaciones/{{justificacionIdPrueba}}/dictamen",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "justificaciones",
+                "{{justificacionIdPrueba}}",
+                "dictamen"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/justificaciones - Crear Permiso Particular sin archivo (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Permite Permiso Particular sin adjunto obligatorio (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data.tiene_adjunto).to.eql(false);",
+                  "  pm.collectionVariables.set('justificacionCancelarId', String(body.data.id_justificacion));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "id_personal",
+                  "value": "3",
+                  "type": "text"
+                },
+                {
+                  "key": "id_tipo_justificacion",
+                  "value": "4",
+                  "type": "text"
+                },
+                {
+                  "key": "fecha_inicio",
+                  "value": "2026-04-27",
+                  "type": "text"
+                },
+                {
+                  "key": "fecha_fin",
+                  "value": "2026-04-27",
+                  "type": "text"
+                },
+                {
+                  "key": "motivo",
+                  "value": "Permiso particular de 1 dia para tramite institucional personal.",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/justificaciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "justificaciones"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH /api/justificaciones/:id/cancelar - Cancelar solicitud Pendiente (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cambia solicitud pendiente a Cancelada sin borrado fisico (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data.estado_aprobacion).to.eql('Cancelada');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/justificaciones/{{justificacionCancelarId}}/cancelar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "justificaciones",
+                "{{justificacionCancelarId}}",
+                "cancelar"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/justificaciones/sincronizar - Sincronizar estados laborales",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Sincroniza estados laborales en t_personal (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/justificaciones/sincronizar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "justificaciones",
+                "sincronizar"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Fase 7 - Reportes y Planilla 21 Columnas",
+      "item": [
+        {
+          "name": "GET /api/reportes/planilla - Planilla mensual oficial de 21 campos (SIE 81230110)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve planilla mensual oficial con SIE 81230110 y 21 campos (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(true);",
+                  "  pm.expect(body.metadatos.sie).to.eql('81230110');",
+                  "  pm.expect(body.data.length).to.be.at.least(35);",
+                  "  const dir = body.data.find((x) => x.id_personal === 1);",
+                  "  pm.expect(dir.horas_pagadas).to.eql(null);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reportes/planilla?mes=3&gestion=2026&tipo=Todos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reportes",
+                "planilla"
+              ],
+              "query": [
+                {
+                  "key": "mes",
+                  "value": "3"
+                },
+                {
+                  "key": "gestion",
+                  "value": "2026"
+                },
+                {
+                  "key": "tipo",
+                  "value": "Todos"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/reportes/planilla?tipo=Docente - Filtrar solo personal Docente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Filtra unicamente personal Docente (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(true);",
+                  "  pm.expect(body.data.every((x) => x.tipo_personal === 'Docente')).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reportes/planilla?mes=3&gestion=2026&tipo=Docente",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reportes",
+                "planilla"
+              ],
+              "query": [
+                {
+                  "key": "mes",
+                  "value": "3"
+                },
+                {
+                  "key": "gestion",
+                  "value": "2026"
+                },
+                {
+                  "key": "tipo",
+                  "value": "Docente"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/reportes/planilla/excel - Descargar Excel oficial 21 columnas (usar Send and Download)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Genera archivo Excel .xlsx oficial con cabecera nosniff (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('spreadsheetml.sheet');",
+                  "  pm.expect(pm.response.headers.get('Content-Disposition')).to.include('SIE_81230110.xlsx');",
+                  "  pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reportes/planilla/excel?mes=3&gestion=2026&tipo=Todos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reportes",
+                "planilla",
+                "excel"
+              ],
+              "query": [
+                {
+                  "key": "mes",
+                  "value": "3"
+                },
+                {
+                  "key": "gestion",
+                  "value": "2026"
+                },
+                {
+                  "key": "tipo",
+                  "value": "Todos"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/reportes/planilla/pdf - Descargar PDF Oficio 21 columnas (usar Send and Download)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Genera archivo PDF oficial Oficio con cabecera nosniff (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/pdf');",
+                  "  pm.expect(pm.response.headers.get('Content-Disposition')).to.include('SIE_81230110.pdf');",
+                  "  pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reportes/planilla/pdf?mes=3&gestion=2026&tipo=Todos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reportes",
+                "planilla",
+                "pdf"
+              ],
+              "query": [
+                {
+                  "key": "mes",
+                  "value": "3"
+                },
+                {
+                  "key": "gestion",
+                  "value": "2026"
+                },
+                {
+                  "key": "tipo",
+                  "value": "Todos"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/reportes/extracto/2 - Extracto diario mensual por funcionario",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Devuelve cronologia completa de los 31 dias de Marzo 2026 (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(true);",
+                  "  pm.expect(body.data.length).to.eql(31);",
+                  "  pm.expect(body.funcionario.id_personal).to.eql(2);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reportes/extracto/2?mes=3&gestion=2026",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reportes",
+                "extracto",
+                "2"
+              ],
+              "query": [
+                {
+                  "key": "mes",
+                  "value": "3"
+                },
+                {
+                  "key": "gestion",
+                  "value": "2026"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/reportes/planilla?mes=13 - Rechazar mes invalido (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rechaza mes fuera de rango 1..12 con 400', function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ok).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reportes/planilla?mes=13&gestion=2026",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reportes",
+                "planilla"
+              ],
+              "query": [
+                {
+                  "key": "mes",
+                  "value": "13"
+                },
+                {
+                  "key": "gestion",
+                  "value": "2026"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

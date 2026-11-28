@@ -1,0 +1,13 @@
+node_modules/
+.env
+*.log
+npm-debug.log*
+uploads/*
+!uploads/.gitkeep
+!uploads/justificaciones/
+uploads/justificaciones/*
+!uploads/justificaciones/.gitkeep
+postman/Planilla_*.pdf
+postman/Planilla_*.xlsx
+.DS_Store
+Thumbs.db

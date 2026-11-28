@@ -1,0 +1,335 @@
+const bcrypt = require('bcryptjs')
+const Usuario = require('../models/Usuario')
+const Personal = require('../models/Personal')
+const Auditoria = require('../models/Auditoria')
+const { AppError } = require('../middlewares/error.middleware')
+
+const UsuarioController = {}
+
+const ESTADOS_VALIDOS = new Set(['Activo', 'Suspendido', 'Inactivo'])
+
+function parsePositiveInt(val) {
+  const n = Number(val)
+  return Number.isInteger(n) && n > 0 ? n : null
+}
+
+function normalizarUsername(valor) {
+  return String(valor || '')
+    .trim()
+    .toLowerCase()
+}
+
+UsuarioController.getAll = async (req, res, next) => {
+  try {
+    const { q = '', rol = '', estado = '' } = req.query
+    const usuarios = await Usuario.getAll({ q, rol, estado })
+    return res.status(200).json({ ok: true, data: usuarios })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+UsuarioController.getById = async (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id)
+    if (!id) {
+      throw new AppError('El identificador de usuario debe ser un entero positivo.', 400)
+    }
+
+    const usuario = await Usuario.getById(id)
+    if (!usuario) {
+      throw new AppError('Cuenta de usuario no encontrada.', 404)
+    }
+
+    return res.status(200).json({ ok: true, data: usuario })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+UsuarioController.create = async (req, res, next) => {
+  try {
+    const idPersonal = parsePositiveInt(req.body?.id_personal)
+    const idRol = parsePositiveInt(req.body?.id_rol)
+    const nombreUsuario = normalizarUsername(req.body?.nombre_usuario || req.body?.username)
+    const clavePlana = String(
+      req.body?.clave ?? req.body?.password ?? req.body?.contrasena ?? '',
+    ).trim()
+    const estado = String(req.body?.estado || 'Activo').trim()
+
+    if (!idPersonal) {
+      throw new AppError('Debe seleccionar un funcionario válido de la nómina de personal.', 400)
+    }
+    if (!idRol) {
+      throw new AppError('Debe asignar un rol institucional válido.', 400)
+    }
+    if (!nombreUsuario || nombreUsuario.length > 30 || /\s/.test(nombreUsuario)) {
+      throw new AppError(
+        'El nombre de usuario es obligatorio, sin espacios y de máximo 30 caracteres.',
+        400,
+      )
+    }
+    if (clavePlana.length < 6) {
+      throw new AppError('La contraseña inicial debe tener al menos 6 caracteres.', 400)
+    }
+    if (!ESTADOS_VALIDOS.has(estado)) {
+      throw new AppError('Estado de cuenta inválido. Valores permitidos: Activo, Suspendido, Inactivo.', 400)
+    }
+
+    const persona = await Personal.getById(idPersonal)
+    if (!persona) {
+      throw new AppError('El funcionario seleccionado no existe en la nómina.', 404)
+    }
+    if (persona.estado_laboral === 'Baja Lógica') {
+      throw new AppError(
+        'No se puede crear una cuenta para un funcionario que se encuentra en Baja Lógica.',
+        400,
+      )
+    }
+
+    const rol = await Usuario.existeRol(idRol)
+    if (!rol) {
+      throw new AppError('El rol seleccionado no existe en el catálogo de seguridad.', 400)
+    }
+
+    if (await Usuario.existeUsername(nombreUsuario)) {
+      throw new AppError(`El nombre de usuario "${nombreUsuario}" ya está registrado en el sistema.`, 409, {
+        code: 'DUPLICATE_USERNAME',
+      })
+    }
+
+    if (await Usuario.existePersonalAsignado(idPersonal)) {
+      throw new AppError('El funcionario seleccionado ya tiene una cuenta de usuario asignada.', 409, {
+        code: 'DUPLICATE_PERSONAL_ACCOUNT',
+      })
+    }
+
+    const contrasenaHash = await bcrypt.hash(clavePlana, 10)
+    const creado = await Usuario.create({
+      id_personal: idPersonal,
+      id_rol: idRol,
+      nombre_usuario: nombreUsuario,
+      contrasenaHash,
+      estado,
+    })
+
+    await Auditoria.registrarEvento({
+      id_usuario: req.user.id_usuario,
+      modulo: 'Seguridad y Usuarios',
+      accion: 'INSERT',
+      descripcion: `Creación de cuenta '${creado.nombre_usuario}' para ${persona.nombres} ${persona.apellido_paterno} (ID Personal: ${idPersonal}) con rol ${rol.nombre_rol}.`,
+      ip_origen: Auditoria.obtenerIpCliente(req),
+      nivel_severidad: 'Info',
+    })
+
+    return res.status(201).json({
+      ok: true,
+      message: 'Cuenta de usuario creada correctamente.',
+      data: creado,
+    })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+UsuarioController.update = async (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id)
+    if (!id) {
+      throw new AppError('El identificador de usuario debe ser un entero positivo.', 400)
+    }
+
+    const existente = await Usuario.getById(id)
+    if (!existente) {
+      throw new AppError('No se encontró la cuenta de usuario a actualizar.', 404)
+    }
+
+    const nombreUsuario =
+      req.body?.nombre_usuario !== undefined || req.body?.username !== undefined
+        ? normalizarUsername(req.body?.nombre_usuario || req.body?.username)
+        : existente.nombre_usuario
+    const idRol =
+      req.body?.id_rol !== undefined ? parsePositiveInt(req.body.id_rol) : existente.id_rol
+    const estado =
+      req.body?.estado !== undefined ? String(req.body.estado).trim() : existente.estado
+
+    if (!nombreUsuario || nombreUsuario.length > 30 || /\s/.test(nombreUsuario)) {
+      throw new AppError(
+        'El nombre de usuario es obligatorio, sin espacios y de máximo 30 caracteres.',
+        400,
+      )
+    }
+    if (!idRol) {
+      throw new AppError('Debe especificar un rol institucional válido.', 400)
+    }
+    if (!ESTADOS_VALIDOS.has(estado)) {
+      throw new AppError('Estado inválido. Valores permitidos: Activo, Suspendido, Inactivo.', 400)
+    }
+
+    const rol = await Usuario.existeRol(idRol)
+    if (!rol) {
+      throw new AppError('El rol seleccionado no existe.', 400)
+    }
+
+    if (Number(req.user.id_usuario) === id && estado !== 'Activo') {
+      throw new AppError('No puede suspender ni inactivar su propia cuenta en sesión activa.', 400)
+    }
+
+    if (Number(req.user.id_usuario) === id && rol.nombre_rol !== 'Administrador') {
+      throw new AppError('No puede retirar el rol Administrador de su propia cuenta en sesión.', 400)
+    }
+
+    if (await Usuario.existeUsername(nombreUsuario, id)) {
+      throw new AppError(
+        `El nombre de usuario "${nombreUsuario}" ya se encuentra utilizado por otra cuenta.`,
+        409,
+        { code: 'DUPLICATE_USERNAME' },
+      )
+    }
+
+    const actualizado = await Usuario.update(id, {
+      nombre_usuario: nombreUsuario,
+      id_rol: idRol,
+      estado,
+    })
+
+    await Auditoria.registrarEvento({
+      id_usuario: req.user.id_usuario,
+      modulo: 'Seguridad y Usuarios',
+      accion: 'UPDATE',
+      descripcion: `Actualización de cuenta '${actualizado.nombre_usuario}' (ID: ${id}, Rol: ${rol.nombre_rol}, Estado: ${estado}).`,
+      ip_origen: Auditoria.obtenerIpCliente(req),
+      nivel_severidad: 'Info',
+    })
+
+    return res.status(200).json({
+      ok: true,
+      message: 'Cuenta de usuario actualizada correctamente.',
+      data: actualizado,
+    })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+UsuarioController.updateEstado = async (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id)
+    if (!id) {
+      throw new AppError('El identificador de usuario debe ser un entero positivo.', 400)
+    }
+
+    const nuevoEstado = String(req.body?.estado || '').trim()
+    if (!ESTADOS_VALIDOS.has(nuevoEstado)) {
+      throw new AppError('Estado inválido. Valores permitidos: Activo, Suspendido, Inactivo.', 400)
+    }
+
+    if (Number(req.user.id_usuario) === id && nuevoEstado !== 'Activo') {
+      throw new AppError('No puede suspender ni inactivar su propia cuenta en sesión activa.', 400)
+    }
+
+    const existente = await Usuario.getById(id)
+    if (!existente) {
+      throw new AppError('Cuenta de usuario no encontrada.', 404)
+    }
+
+    const actualizado = await Usuario.updateEstado(id, nuevoEstado)
+    await Auditoria.registrarEvento({
+      id_usuario: req.user.id_usuario,
+      modulo: 'Seguridad y Usuarios',
+      accion: 'UPDATE',
+      descripcion: `Cambio de estado del usuario '${existente.nombre_usuario}' (ID: ${id}) de '${existente.estado}' a '${nuevoEstado}'.`,
+      ip_origen: Auditoria.obtenerIpCliente(req),
+      nivel_severidad: nuevoEstado === 'Activo' ? 'Info' : 'Advertencia',
+    })
+
+    return res.status(200).json({
+      ok: true,
+      message: `Estado de cuenta actualizado a '${nuevoEstado}'.`,
+      data: actualizado,
+    })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+UsuarioController.resetPassword = async (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id)
+    if (!id) {
+      throw new AppError('El identificador de usuario debe ser un entero positivo.', 400)
+    }
+
+    const nuevaClave = String(
+      req.body?.nueva_clave ?? req.body?.clave ?? req.body?.password ?? req.body?.contrasena ?? '',
+    ).trim()
+    if (nuevaClave.length < 6) {
+      throw new AppError('La nueva contraseña debe tener al menos 6 caracteres.', 400)
+    }
+
+    const existente = await Usuario.getById(id)
+    if (!existente) {
+      throw new AppError('No se encontró la cuenta para restablecer la contraseña.', 404)
+    }
+
+    const nuevoHash = await bcrypt.hash(nuevaClave, 10)
+    await Usuario.updatePassword(id, nuevoHash)
+
+    await Auditoria.registrarEvento({
+      id_usuario: req.user.id_usuario,
+      modulo: 'Seguridad y Usuarios',
+      accion: 'PASSWORD_RESET',
+      descripcion: `Restablecimiento de contraseña para la cuenta '${existente.nombre_usuario}' (ID: ${id}).`,
+      ip_origen: Auditoria.obtenerIpCliente(req),
+      nivel_severidad: 'Advertencia',
+    })
+
+    return res.status(200).json({
+      ok: true,
+      message: 'Contraseña restablecida correctamente.',
+    })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+UsuarioController.remove = async (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id)
+    if (!id) {
+      throw new AppError('El identificador de usuario debe ser un entero positivo.', 400)
+    }
+
+    if (Number(req.user.id_usuario) === id) {
+      throw new AppError('No puede dar de baja su propia cuenta de usuario en sesión activa.', 400)
+    }
+
+    const existente = await Usuario.getById(id)
+    if (!existente) {
+      throw new AppError('No se encontró la cuenta de usuario para dar de baja.', 404)
+    }
+
+    // Baja logica obligatoria: nunca se elimina fisicamente de t_usuario
+    const inactivado = await Usuario.darBajaLogica(id)
+
+    await Auditoria.registrarEvento({
+      id_usuario: req.user.id_usuario,
+      modulo: 'Seguridad y Usuarios',
+      accion: 'UPDATE',
+      descripcion: `Baja lógica aplicada a la cuenta '${existente.nombre_usuario}' (ID: ${id}). Estado actualizado a 'Inactivo' sin borrado físico.`,
+      ip_origen: Auditoria.obtenerIpCliente(req),
+      nivel_severidad: 'Advertencia',
+    })
+
+    return res.status(200).json({
+      ok: true,
+      modo: 'baja_logica',
+      message: 'Baja lógica aplicada a la cuenta de usuario correctamente.',
+      data: inactivado,
+    })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+module.exports = UsuarioController
