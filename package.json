@@ -6,7 +6,10 @@
   "type": "commonjs",
   "scripts": {
     "dev": "nodemon app.js",
+    "dev:full": "node scripts/dev-full.js",
     "start": "node app.js",
+    "bridge": "dotnet run --project bridge-digitalpersona",
+    "bridge:build": "dotnet build bridge-digitalpersona",
     "db:init": "node database/initDb.js",
     "test": "node --test --test-concurrency=1 tests/*.test.js"
   },

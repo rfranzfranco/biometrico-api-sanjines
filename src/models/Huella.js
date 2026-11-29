@@ -79,4 +79,34 @@ Huella.removeByDedo = async (idPersonal, numeroDedo) => {
   return { deleted: result.affectedRows > 0, total }
 }
 
+// Uso restringido para cotejo biométrico 1:N (anti-duplicidad al enrolar y verificación en Kiosco)
+Huella.getAllParaCotejo = async ({ soloActivos = false } = {}) => {
+  const filtroEstado = soloActivos ? "WHERE p.estado_laboral = 'Activo'" : ''
+  const [rows] = await db.query(
+    `SELECT
+       h.id_huella,
+       h.id_personal,
+       h.numero_dedo,
+       h.plantilla_fmd,
+       TRIM(CONCAT_WS(' ', p.nombres, p.apellido_paterno, p.apellido_materno)) AS nombre_completo,
+       p.ci,
+       p.estado_laboral
+     FROM t_huella_biometrica h
+     INNER JOIN t_personal p ON h.id_personal = p.id_personal
+     ${filtroEstado}
+     ORDER BY h.id_personal ASC, h.numero_dedo ASC`,
+  )
+  return rows.map((r) => ({
+    id_huella: Number(r.id_huella),
+    id_personal: Number(r.id_personal),
+    numero_dedo: Number(r.numero_dedo),
+    plantilla_base64: Buffer.isBuffer(r.plantilla_fmd)
+      ? r.plantilla_fmd.toString('base64')
+      : Buffer.from(r.plantilla_fmd || '').toString('base64'),
+    nombre_completo: r.nombre_completo || '',
+    ci: r.ci || '',
+    estado_laboral: r.estado_laboral || 'Activo',
+  }))
+}
+
 module.exports = Huella

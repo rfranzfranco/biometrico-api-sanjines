@@ -49,10 +49,13 @@ async function prepararDatosPersonal(body, existente = null) {
     throw new AppError('El número de ítem presupuestario debe ser un entero positivo.', 400)
   }
 
-  const cargaHoraria = parseOptionalInt(
-    body.carga_horaria !== undefined ? body.carga_horaria : existente?.carga_horaria,
-  )
-  if (Number.isNaN(cargaHoraria)) {
+  const esAdministrativo = String(cargo.tipo_personal || '').toLowerCase() === 'administrativo'
+  const cargaHoraria = esAdministrativo
+    ? null
+    : parseOptionalInt(
+        body.carga_horaria !== undefined ? body.carga_horaria : existente?.carga_horaria,
+      )
+  if (!esAdministrativo && Number.isNaN(cargaHoraria)) {
     throw new AppError('La carga horaria debe ser un entero igual o mayor a cero.', 400)
   }
 
@@ -255,6 +258,12 @@ PersonalController.remove = async (req, res, next) => {
     const existente = await Personal.getById(id)
     if (!existente) {
       throw new AppError('No se encontró el funcionario a dar de baja.', 404)
+    }
+
+    if (String(existente.estado_laboral || '').toLowerCase().includes('baja')) {
+      throw new AppError('El funcionario ya se encuentra en estado de Baja Lógica.', 409, {
+        code: 'ALREADY_INACTIVE',
+      })
     }
 
     const resultado = await Personal.darBajaLogica(id)
