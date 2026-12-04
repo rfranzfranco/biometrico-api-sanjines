@@ -205,6 +205,19 @@ test('Fase 2: Huellas biometricas (limite 3 dedos, renovacion, ocultamiento de B
   assert.equal(bodyList.total, 3)
   assert.equal('plantilla_fmd' in bodyList.data[0], false)
 
+  // Endpoint protegido de cotejo 1:N devuelve plantillas en Base64 para Admin y bloquea a Docente
+  const resCotejoDoc = await fetch(`${baseUrl}/api/personal/huellas/cotejo`, {
+    headers: { Authorization: `Bearer ${docenteToken}` },
+  })
+  assert.equal(resCotejoDoc.status, 403)
+
+  const resCotejoAdm = await fetch(`${baseUrl}/api/personal/huellas/cotejo`, {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  })
+  const bodyCotejoAdm = await resCotejoAdm.json()
+  assert.equal(resCotejoAdm.status, 200)
+  assert.ok(bodyCotejoAdm.data.some((h) => h.id_personal === createdPersonalId && h.plantilla_base64))
+
   // Eliminar dedo 3 reduce el conteo a 2
   const resDel = await fetch(`${baseUrl}/api/personal/${createdPersonalId}/huellas/3`, {
     method: 'DELETE',
@@ -213,6 +226,19 @@ test('Fase 2: Huellas biometricas (limite 3 dedos, renovacion, ocultamiento de B
   const bodyDel = await resDel.json()
   assert.equal(resDel.status, 200)
   assert.equal(bodyDel.total, 2)
+
+  // Cambiar temporalmente a cargo Administrativo fuerza carga_horaria = null
+  const resAdminCargo = await fetch(`${baseUrl}/api/personal/${createdPersonalId}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${adminToken}`,
+    },
+    body: JSON.stringify({ id_cargo: 7, carga_horaria: 88 }),
+  })
+  const bodyAdminCargo = await resAdminCargo.json()
+  assert.equal(resAdminCargo.status, 200)
+  assert.equal(bodyAdminCargo.data.carga_horaria, null)
 
   // Baja logica obligatoria: nunca elimina fisicamente el registro de t_personal
   const resDelPers = await fetch(`${baseUrl}/api/personal/${createdPersonalId}`, {
@@ -223,6 +249,24 @@ test('Fase 2: Huellas biometricas (limite 3 dedos, renovacion, ocultamiento de B
   assert.equal(resDelPers.status, 200)
   assert.equal(bodyDelPers.modo, 'baja_logica')
   assert.equal(bodyDelPers.data.estado_laboral, 'Baja Lógica')
+
+  // Intentar volver a dar de baja logica devuelve 409 Conflict
+  const resDupBaja = await fetch(`${baseUrl}/api/personal/${createdPersonalId}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${adminToken}` },
+  })
+  assert.equal(resDupBaja.status, 409)
+
+  // No permite enrolar huellas a un funcionario en Baja Logica (409)
+  const resEnrollBaja = await fetch(`${baseUrl}/api/personal/${createdPersonalId}/huellas`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${adminToken}`,
+    },
+    body: JSON.stringify({ numero_dedo: 5, calidad_muestra: 98 }),
+  })
+  assert.equal(resEnrollBaja.status, 409)
 
   // Confirmar que el funcionario sigue persistido en MySQL con estado 'Baja Lógica'
   const resStillThere = await fetch(`${baseUrl}/api/personal/${createdPersonalId}`, {

@@ -11,3 +11,5 @@ postman/Planilla_*.pdf
 postman/Planilla_*.xlsx
 .DS_Store
 Thumbs.db
+bridge-digitalpersona/bin/
+bridge-digitalpersona/obj/

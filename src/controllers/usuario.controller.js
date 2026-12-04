@@ -179,6 +179,14 @@ UsuarioController.update = async (req, res, next) => {
       throw new AppError('No puede retirar el rol Administrador de su propia cuenta en sesión.', 400)
     }
 
+    if (estado === 'Activo' && existente.personal?.estado_laboral === 'Baja Lógica') {
+      throw new AppError(
+        'No se puede activar la cuenta porque el funcionario vinculado está en Baja Lógica. Reactive primero su ficha en Docentes y Personal.',
+        409,
+        { code: 'PERSONAL_INACTIVE' },
+      )
+    }
+
     if (await Usuario.existeUsername(nombreUsuario, id)) {
       throw new AppError(
         `El nombre de usuario "${nombreUsuario}" ya se encuentra utilizado por otra cuenta.`,
@@ -231,6 +239,14 @@ UsuarioController.updateEstado = async (req, res, next) => {
     const existente = await Usuario.getById(id)
     if (!existente) {
       throw new AppError('Cuenta de usuario no encontrada.', 404)
+    }
+
+    if (nuevoEstado === 'Activo' && existente.personal?.estado_laboral === 'Baja Lógica') {
+      throw new AppError(
+        'No se puede activar la cuenta porque el funcionario vinculado está en Baja Lógica. Reactive primero su ficha en Docentes y Personal.',
+        409,
+        { code: 'PERSONAL_INACTIVE' },
+      )
     }
 
     const actualizado = await Usuario.updateEstado(id, nuevoEstado)
@@ -307,6 +323,14 @@ UsuarioController.remove = async (req, res, next) => {
     const existente = await Usuario.getById(id)
     if (!existente) {
       throw new AppError('No se encontró la cuenta de usuario para dar de baja.', 404)
+    }
+
+    if (String(existente.estado || '').toLowerCase() === 'inactivo') {
+      throw new AppError(
+        'La cuenta de usuario ya se encuentra en estado Inactivo (baja lógica).',
+        409,
+        { code: 'ALREADY_INACTIVE' },
+      )
     }
 
     // Baja logica obligatoria: nunca se elimina fisicamente de t_usuario

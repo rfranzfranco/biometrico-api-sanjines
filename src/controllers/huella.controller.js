@@ -69,6 +69,14 @@ HuellaController.guardarHuella = async (req, res, next) => {
       throw new AppError('Funcionario no encontrado.', 404)
     }
 
+    if (String(persona.estado_laboral || '').toLowerCase().includes('baja')) {
+      throw new AppError(
+        'No se puede enrolar huellas biométricas a un funcionario en estado de Baja Lógica.',
+        409,
+        { code: 'PERSONAL_INACTIVE' },
+      )
+    }
+
     const yaRegistrado = await Huella.findByPersonalAndDedo(idPersonal, numeroDedo)
     const totalActual = await Huella.countByPersonal(idPersonal)
 
@@ -157,6 +165,20 @@ HuellaController.eliminarHuella = async (req, res, next) => {
       ok: true,
       total,
       message: 'Huella biométrica eliminada correctamente.',
+    })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+HuellaController.listarPlantillasParaCotejo = async (req, res, next) => {
+  try {
+    const soloActivos = String(req.query.solo_activos || '').toLowerCase() === 'true'
+    const plantillas = await Huella.getAllParaCotejo({ soloActivos })
+    return res.status(200).json({
+      ok: true,
+      total: plantillas.length,
+      data: plantillas,
     })
   } catch (err) {
     return next(err)
