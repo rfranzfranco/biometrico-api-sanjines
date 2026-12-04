@@ -211,6 +211,26 @@ test('Fase 3: CRUD Usuarios, 1:1 conflicto 409, reseteo de clave, suspension inm
   const bodyCheck = await resCheck.json()
   assert.equal(resCheck.status, 200)
   assert.equal(bodyCheck.data.estado, 'Inactivo')
+
+  // Intentar volver a dar de baja logica devuelve 409 Conflict
+  const resDupBaja = await fetch(`${baseUrl}/api/usuarios/${createdUserId}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${adminToken}` },
+  })
+  assert.equal(resDupBaja.status, 409)
+
+  // Reactivar cuenta mientras el funcionario esta Activo devuelve 200 y restaura acceso
+  const resReactivar = await fetch(`${baseUrl}/api/usuarios/${createdUserId}/estado`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${adminToken}`,
+    },
+    body: JSON.stringify({ estado: 'Activo' }),
+  })
+  const bodyReactivar = await resReactivar.json()
+  assert.equal(resReactivar.status, 200)
+  assert.equal(bodyReactivar.data.estado, 'Activo')
 })
 
 test('Fase 3: GET /api/auditoria y /resumen respetan RBAC y devuelven eventos con responsable y rol (3FN JOIN)', async () => {
