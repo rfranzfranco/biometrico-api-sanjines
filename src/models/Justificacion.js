@@ -123,6 +123,7 @@ Justificacion.formatearFila = (row) => {
     funcionario: {
       id_personal: Number(row.id_personal),
       nombreCompleto,
+      iniciales: `${String(row.nombres || '').trim().charAt(0)}${String(row.apellido_paterno || '').trim().charAt(0)}`.toUpperCase() || 'FS',
       nombres: row.nombres,
       apellido_paterno: row.apellido_paterno,
       apellido_materno: row.apellido_materno || '',

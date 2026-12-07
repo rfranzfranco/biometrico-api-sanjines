@@ -265,11 +265,18 @@ JustificacionController.create = async (req, res, next) => {
       documento_adjunto: archivoSubido ? archivoSubido.filename : null,
     })
 
+    const nombreSolicitante =
+      creada?.funcionario?.nombreCompleto ||
+      [persona.nombres, persona.apellido_paterno, persona.apellido_materno]
+        .filter(Boolean)
+        .join(' ')
+        .trim()
+
     await Auditoria.registrarEvento({
       id_usuario: req.user.id_usuario,
       modulo: 'Justificaciones y Licencias',
       accion: 'INSERT',
-      descripcion: `Solicitud de ${tipo.nombre_tipo} (ID: ${creada.id_justificacion}) registrada para ${persona.nombreCompleto} del ${fechaInicio} al ${fechaFin} (${dias} día(s)).`,
+      descripcion: `Solicitud de ${tipo.nombre_tipo} (ID: ${creada.id_justificacion}) registrada para ${nombreSolicitante} del ${fechaInicio} al ${fechaFin} (${dias} día(s)).`,
       ip_origen: Auditoria.obtenerIpCliente(req),
       nivel_severidad: 'Info',
     })
