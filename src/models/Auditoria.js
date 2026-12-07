@@ -124,7 +124,8 @@ Auditoria.getResumen = async () => {
       COUNT(*) AS total,
       SUM(CASE WHEN nivel_severidad = 'Info' THEN 1 ELSE 0 END) AS info,
       SUM(CASE WHEN nivel_severidad = 'Advertencia' THEN 1 ELSE 0 END) AS advertencia,
-      SUM(CASE WHEN nivel_severidad = 'Crítico' THEN 1 ELSE 0 END) AS critico
+      SUM(CASE WHEN nivel_severidad = 'Crítico' THEN 1 ELSE 0 END) AS critico,
+      SUM(CASE WHEN modulo = 'Autenticación' THEN 1 ELSE 0 END) AS accesos
     FROM t_auditoria
   `)
   const [modulos] = await db.query(
@@ -136,6 +137,7 @@ Auditoria.getResumen = async () => {
     info: Number(totales?.info || 0),
     advertencia: Number(totales?.advertencia || 0),
     critico: Number(totales?.critico || 0),
+    accesos: Number(totales?.accesos || 0),
     modulos: modulos.map((m) => m.modulo),
   }
 }

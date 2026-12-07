@@ -358,6 +358,19 @@ AsistenciaController.marcar = async (req, res, next) => {
     if (!funcionario) {
       throw new AppError('El funcionario seleccionado no existe en la nómina escolar.', 404)
     }
+    const nombreFuncionario = [
+      funcionario.nombres,
+      funcionario.apellido_paterno,
+      funcionario.apellido_materno,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .trim()
+    const funcionarioDetalle = {
+      ...funcionario,
+      nombreCompleto: nombreFuncionario,
+      nombreCargo: funcionario.nombre_cargo || 'Personal',
+    }
 
     if (funcionario.estado_laboral === 'Baja Lógica') {
       return res.status(400).json({
@@ -368,7 +381,7 @@ AsistenciaController.marcar = async (req, res, next) => {
           'El funcionario se encuentra en estado de Baja Lógica y no puede registrar marcaciones.',
         error:
           'El funcionario se encuentra en estado de Baja Lógica y no puede registrar marcaciones.',
-        funcionario,
+        funcionario: funcionarioDetalle,
       })
     }
 
@@ -393,7 +406,7 @@ AsistenciaController.marcar = async (req, res, next) => {
         error: evaluacion.motivoRechazo,
         fecha: fechaISO,
         hora_evaluada: horaSql,
-        funcionario,
+        funcionario: funcionarioDetalle,
       })
     }
 
@@ -454,7 +467,7 @@ AsistenciaController.marcar = async (req, res, next) => {
       id_usuario: req.user.id_usuario,
       modulo: 'Asistencia Biométrica',
       accion: tipoMarca === 'Entrada' ? 'MARK_IN' : 'MARK_OUT',
-      descripcion: `Marcación de ${tipoMarca} (${estadoAsistencia}, ${minutosAtraso} min atraso) registrada para ${funcionario.nombreCompleto} (ID Personal: ${idPersonal}) el ${fechaISO} a las ${asistencia.horaFormateada}.`,
+      descripcion: `Marcación de ${tipoMarca} (${estadoAsistencia}, ${minutosAtraso} min atraso) registrada para ${nombreFuncionario} (ID Personal: ${idPersonal}) el ${fechaISO} a las ${asistencia.horaFormateada}.`,
       ip_origen: Auditoria.obtenerIpCliente(req),
       nivel_severidad: estadoAsistencia === 'Atraso' ? 'Advertencia' : 'Info',
     })
@@ -465,7 +478,7 @@ AsistenciaController.marcar = async (req, res, next) => {
       message: `${tipoMarca} registrada correctamente (${estadoAsistencia}).`,
       data: asistencia,
       asistencia,
-      funcionario,
+      funcionario: funcionarioDetalle,
     })
   } catch (err) {
     return next(err)
