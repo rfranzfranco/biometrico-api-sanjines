@@ -261,5 +261,6 @@ test('Fase 3: GET /api/auditoria y /resumen respetan RBAC y devuelven eventos co
   const bodyResumen = await resResumen.json()
   assert.equal(resResumen.status, 200)
   assert.ok(bodyResumen.data.total > 0)
+  assert.equal(typeof bodyResumen.data.accesos, 'number')
   assert.ok(Array.isArray(bodyResumen.data.modulos))
 })
