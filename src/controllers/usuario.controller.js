@@ -3,6 +3,7 @@ const Usuario = require('../models/Usuario')
 const Personal = require('../models/Personal')
 const Auditoria = require('../models/Auditoria')
 const mailService = require('../services/mail.service')
+const { generarClaveTemporal } = require('../utils/passwordUtils')
 const { AppError } = require('../middlewares/error.middleware')
 
 const UsuarioController = {}
@@ -60,9 +61,10 @@ UsuarioController.create = async (req, res, next) => {
     const nombreUsuario = normalizarCorreo(
       req.body?.nombre_usuario || req.body?.correo || req.body?.email || req.body?.username,
     )
-    const clavePlana = String(
+    const claveRecibida = String(
       req.body?.clave ?? req.body?.password ?? req.body?.contrasena ?? '',
     ).trim()
+    const clavePlana = claveRecibida || generarClaveTemporal()
     const estado = String(req.body?.estado || 'Activo').trim()
 
     if (!idPersonal) {
@@ -77,7 +79,7 @@ UsuarioController.create = async (req, res, next) => {
         400,
       )
     }
-    if (clavePlana.length < 6) {
+    if (claveRecibida && clavePlana.length < 6) {
       throw new AppError('La contraseña inicial debe tener al menos 6 caracteres.', 400)
     }
     if (!ESTADOS_VALIDOS.has(estado)) {
@@ -318,10 +320,11 @@ UsuarioController.resetPassword = async (req, res, next) => {
       throw new AppError('El identificador de usuario debe ser un entero positivo.', 400)
     }
 
-    const nuevaClave = String(
+    const claveRecibida = String(
       req.body?.nueva_clave ?? req.body?.clave ?? req.body?.password ?? req.body?.contrasena ?? '',
     ).trim()
-    if (nuevaClave.length < 6) {
+    const nuevaClave = claveRecibida || generarClaveTemporal()
+    if (claveRecibida && nuevaClave.length < 6) {
       throw new AppError('La nueva contraseña debe tener al menos 6 caracteres.', 400)
     }
 

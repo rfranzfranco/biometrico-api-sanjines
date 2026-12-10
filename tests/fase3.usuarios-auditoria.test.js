@@ -7,6 +7,7 @@ process.env.NODE_ENV = 'test'
 const app = require('../app')
 const db = require('../src/config/db')
 const mailService = require('../src/services/mail.service')
+const { generarClaveTemporal, validarPoliticaContrasena } = require('../src/utils/passwordUtils')
 
 let server
 let baseUrl
@@ -333,4 +334,110 @@ test('Etapa 9.3: mail.service envia correo institucional con enlace directo y ap
   } finally {
     mailService.setTransporterFactory(null)
   }
+})
+
+test('Etapa 9.4: clave temporal criptografica, bloqueo 403 PASSWORD_CHANGE_REQUIRED y cambio obligatorio', async () => {
+  // 1. Verificar generador criptografico y politica de contrasenas
+  const claveGen = generarClaveTemporal()
+  assert.ok(claveGen.length >= 10)
+  assert.equal(validarPoliticaContrasena(claveGen).valida, true)
+  assert.equal(validarPoliticaContrasena('corta1A').valida, false)
+  assert.equal(validarPoliticaContrasena('sinmayuscula1').valida, false)
+  assert.equal(validarPoliticaContrasena('SINNUMEROabc').valida, false)
+
+  // 2. Restablecer clave de la cuenta temporal sin enviar nueva_clave -> genera clave criptografica OTP
+  const resResetAuto = await fetch(`${baseUrl}/api/usuarios/${createdUserId}/password`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${adminToken}`,
+    },
+    body: JSON.stringify({}),
+  })
+  const bodyResetAuto = await resResetAuto.json()
+  assert.equal(resResetAuto.status, 200)
+  const claveTemporal = bodyResetAuto.respaldo_credenciales?.clave_temporal
+  const correoCuenta = bodyResetAuto.respaldo_credenciales?.correo
+  assert.ok(claveTemporal && claveTemporal.length >= 10)
+  assert.equal(validarPoliticaContrasena(claveTemporal).valida, true)
+
+  // 3. Login con clave temporal devuelve debe_cambiar_contrasena = true
+  const loginOtp = await loginAs(correoCuenta, claveTemporal)
+  assert.equal(loginOtp.status, 200)
+  assert.equal(loginOtp.body.usuario.debe_cambiar_contrasena, true)
+  const tokenOtp = loginOtp.body.token
+
+  // 4. Rutas protegidas bloqueadas con 403 PASSWORD_CHANGE_REQUIRED; /api/auth/me sigue permitido
+  const resBloqueada = await fetch(`${baseUrl}/api/tipos-justificacion`, {
+    headers: { Authorization: `Bearer ${tokenOtp}` },
+  })
+  const bodyBloqueada = await resBloqueada.json()
+  assert.equal(resBloqueada.status, 403)
+  assert.equal(bodyBloqueada.code, 'PASSWORD_CHANGE_REQUIRED')
+
+  const resMe = await fetch(`${baseUrl}/api/auth/me`, {
+    headers: { Authorization: `Bearer ${tokenOtp}` },
+  })
+  assert.equal(resMe.status, 200)
+
+  // 5. Rechaza clave actual incorrecta (401), clave debil (400) y reutilizacion de la temporal (400)
+  const resMalActual = await fetch(`${baseUrl}/api/auth/cambiar-password`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${tokenOtp}`,
+    },
+    body: JSON.stringify({ clave_actual: 'Incorrecta99', clave_nueva: 'Definitiva2026' }),
+  })
+  assert.equal(resMalActual.status, 401)
+
+  const resDebil = await fetch(`${baseUrl}/api/auth/cambiar-password`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${tokenOtp}`,
+    },
+    body: JSON.stringify({ clave_actual: claveTemporal, clave_nueva: 'debil123' }),
+  })
+  assert.equal(resDebil.status, 400)
+
+  const resReuso = await fetch(`${baseUrl}/api/auth/cambiar-password`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${tokenOtp}`,
+    },
+    body: JSON.stringify({ clave_actual: claveTemporal, clave_nueva: claveTemporal }),
+  })
+  assert.equal(resReuso.status, 400)
+
+  // 6. Cambio exitoso fija debe_cambiar_contrasena = false, fecha_cambio_contrasena y entrega nuevo JWT
+  const resCambioOk = await fetch(`${baseUrl}/api/auth/cambiar-password`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${tokenOtp}`,
+    },
+    body: JSON.stringify({ clave_actual: claveTemporal, clave_nueva: 'Sanjines2026' }),
+  })
+  const bodyCambioOk = await resCambioOk.json()
+  assert.equal(resCambioOk.status, 200)
+  assert.ok(bodyCambioOk.token)
+  assert.equal(bodyCambioOk.usuario.debe_cambiar_contrasena, false)
+  assert.ok(bodyCambioOk.usuario.fecha_cambio_contrasena)
+
+  // 7. Ahora las rutas protegidas funcionan, la clave temporal dejo de servir y existe evento PASSWORD_CHANGE
+  const resDesbloqueada = await fetch(`${baseUrl}/api/tipos-justificacion`, {
+    headers: { Authorization: `Bearer ${bodyCambioOk.token}` },
+  })
+  assert.equal(resDesbloqueada.status, 200)
+
+  const loginVieja = await loginAs(correoCuenta, claveTemporal)
+  assert.equal(loginVieja.status, 401)
+
+  const [audRows] = await db.query(
+    `SELECT accion FROM t_auditoria WHERE id_usuario = ? AND accion = 'PASSWORD_CHANGE' LIMIT 1`,
+    [createdUserId],
+  )
+  assert.equal(audRows.length, 1)
 })

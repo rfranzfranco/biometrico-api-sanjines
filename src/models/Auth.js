@@ -68,6 +68,16 @@ Auth.actualizarCelularPersonal = async (idPersonal, celular) => {
   return result.affectedRows
 }
 
+Auth.actualizarContrasenaDefinitiva = async (idUsuario, contrasenaHash) => {
+  const [result] = await db.query(
+    `UPDATE t_usuario
+     SET contrasena = ?, debe_cambiar_contrasena = 0, fecha_cambio_contrasena = NOW()
+     WHERE id_usuario = ?`,
+    [contrasenaHash, idUsuario],
+  )
+  return result.affectedRows > 0
+}
+
 Auth.formatearUsuarioRespuesta = (row) => {
   if (!row) return null
 
