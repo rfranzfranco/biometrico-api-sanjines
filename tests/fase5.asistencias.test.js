@@ -238,3 +238,49 @@ test('Fase 5: GET /api/asistencias, /consolidadas y /metricas cumplen RBAC y cal
   )
   assert.equal(resDocOther.status, 403)
 })
+
+test('Fase 8 Etapa 7: GET /api/asistencias/resumen-inicio entrega resumen institucional, dia no habil y RBAC Docente', async () => {
+  // 1. Sin autenticacion -> 401
+  const resSinToken = await fetch(`${baseUrl}/api/asistencias/resumen-inicio`)
+  assert.equal(resSinToken.status, 401)
+
+  // 2. Administrador en fecha laboral con 4 entradas registradas (2 puntuales, 2 atrasos, 1 salida)
+  const resAdmin = await fetch(`${baseUrl}/api/asistencias/resumen-inicio?fecha=${FECHA_LUNES}`, {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  })
+  const bodyAdmin = await resAdmin.json()
+  assert.equal(resAdmin.status, 200)
+  assert.equal(bodyAdmin.ok, true)
+  assert.equal(bodyAdmin.data.modo, 'institucional')
+  assert.equal(bodyAdmin.data.fecha, FECHA_LUNES)
+  assert.equal(bodyAdmin.data.resumenHoy.asistieronHoy, 4)
+  assert.equal(bodyAdmin.data.resumenHoy.puntualesHoy, 2)
+  assert.equal(bodyAdmin.data.resumenHoy.atrasosHoy, 2)
+  assert.equal(bodyAdmin.data.resumenHoy.salidasHoy, 1)
+  assert.equal(bodyAdmin.data.serieUltimosDias.length, 5)
+  assert.ok(Array.isArray(bodyAdmin.data.listasOperativas.pendientesPorMarcar))
+  assert.ok(Array.isArray(bodyAdmin.data.listasOperativas.enLicenciaHoy))
+  assert.ok(Array.isArray(bodyAdmin.data.listasOperativas.justificacionesPendientes))
+  assert.ok(bodyAdmin.data.plantel.totalVigentes > 0)
+
+  // 3. Domingo (dia no habil) -> esDiaHabil false y faltanMarcarHoy 0
+  const resDom = await fetch(`${baseUrl}/api/asistencias/resumen-inicio?fecha=${FECHA_DOMINGO}`, {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  })
+  const bodyDom = await resDom.json()
+  assert.equal(resDom.status, 200)
+  assert.equal(bodyDom.data.esDiaHabil, false)
+  assert.equal(bodyDom.data.resumenHoy.faltanMarcarHoy, 0)
+
+  // 4. Docente -> modo docente con solo datos propios (sin listas de terceros)
+  const resDoc = await fetch(`${baseUrl}/api/asistencias/resumen-inicio?fecha=${FECHA_LUNES}`, {
+    headers: { Authorization: `Bearer ${docenteToken}` },
+  })
+  const bodyDoc = await resDoc.json()
+  assert.equal(resDoc.status, 200)
+  assert.equal(bodyDoc.data.modo, 'docente')
+  assert.equal(bodyDoc.data.miJornadaHoy.estadoHoy, 'Puntual')
+  assert.equal(bodyDoc.data.listasOperativas, undefined)
+  assert.ok(bodyDoc.data.miResumenMes)
+  assert.ok(bodyDoc.data.misJustificaciones)
+})

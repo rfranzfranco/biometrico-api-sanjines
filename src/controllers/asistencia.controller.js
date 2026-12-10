@@ -1,5 +1,7 @@
 const Asistencia = require('../models/Asistencia')
 const Personal = require('../models/Personal')
+const Turno = require('../models/Turno')
+const Reporte = require('../models/Reporte')
 const Auditoria = require('../models/Auditoria')
 const { AppError } = require('../middlewares/error.middleware')
 
@@ -8,6 +10,30 @@ const AsistenciaController = {}
 const REGEX_FECHA = /^(\d{4})-(\d{2})-(\d{2})$/
 const REGEX_HORA = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/
 const DIAS_SEMANA = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+const DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
+
+function obtenerUltimosDiasHabiles(fechaRefISO, cantidad = 5) {
+  const [y, m, d] = fechaRefISO.split('-').map(Number)
+  const cursor = new Date(Date.UTC(y, m - 1, d, 12, 0, 0))
+  const resultado = []
+
+  while (resultado.length < cantidad) {
+    const dow = cursor.getUTCDay()
+    if (dow >= 1 && dow <= 5) {
+      const yy = cursor.getUTCFullYear()
+      const mm = String(cursor.getUTCMonth() + 1).padStart(2, '0')
+      const dd = String(cursor.getUTCDate()).padStart(2, '0')
+      resultado.unshift({
+        fechaISO: `${yy}-${mm}-${dd}`,
+        diaSemana: DIAS_SEMANA[dow],
+        etiqueta: `${DIAS_CORTOS[dow]} ${dd}`,
+      })
+    }
+    cursor.setUTCDate(cursor.getUTCDate() - 1)
+  }
+
+  return resultado
+}
 
 function parsePositiveInt(val) {
   const n = Number(val)
@@ -332,6 +358,252 @@ AsistenciaController.getMetricas = async (req, res, next) => {
         totalFaltas,
         totalPersonalProgramado,
         porcentajePuntualidad,
+      },
+    })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+AsistenciaController.getResumenInicio = async (req, res, next) => {
+  try {
+    const fecha = req.query.fecha
+      ? validarFechaISO(req.query.fecha, 'fecha')
+      : obtenerFechaHoyBolivia()
+    const gestion = Number(fecha.slice(0, 4))
+    const mes = Number(fecha.slice(5, 7))
+    const diaSemana = obtenerNombreDiaSemana(fecha)
+    const esFinDeSemana = diaSemana === 'Sábado' || diaSemana === 'Domingo'
+
+    const turnos = await Turno.getAll()
+    const turnoManana =
+      turnos.find((t) => String(t.nombre_turno || '').toLowerCase().includes('mañ')) ||
+      turnos[0] || {
+        id_turno: 1,
+        nombre_turno: 'Mañana',
+        tolerancia_minutos: 5,
+      }
+
+    const turno = {
+      id_turno: turnoManana.id_turno,
+      nombre_turno: turnoManana.nombre_turno,
+      hora_entrada: '08:00',
+      hora_salida: '12:30',
+      tolerancia_minutos: Number(turnoManana.tolerancia_minutos ?? 5),
+    }
+
+    // Vista personalizada con RBAC estricto para Docente (solo sus propios registros)
+    if (req.user.nombre_rol === 'Docente') {
+      const idPersonal = Number(req.user.id_personal)
+      const [horarioHoy, marcasHoy, extractoMes, resumenJust, ultimasMarcas, licenciasHoyTodas] =
+        await Promise.all([
+          Asistencia.getHorarioDiaPersonal(idPersonal, diaSemana, gestion),
+          Asistencia.getMarcasDiaPersonal(idPersonal, fecha),
+          Reporte.obtenerExtractoPersonal({ idPersonal, gestion, mes }),
+          Asistencia.getResumenJustificaciones(gestion, mes, idPersonal),
+          Asistencia.getAll({ id_personal: idPersonal, limit: 6 }),
+          Asistencia.getLicenciasVigentesFecha(fecha),
+        ])
+
+      const licenciaHoyPropia = licenciasHoyTodas.find((l) => l.id_personal === idPersonal) || null
+      const entradaHoy = marcasHoy.find((m) => m.tipo_marca === 'Entrada') || null
+      const salidaHoy = marcasHoy.find((m) => m.tipo_marca === 'Salida') || null
+
+      let estadoHoy = 'Sin programación hoy'
+      if (licenciaHoyPropia || entradaHoy?.estado_asistencia === 'Justificado') {
+        estadoHoy = 'En Licencia'
+      } else if (entradaHoy) {
+        estadoHoy = entradaHoy.estado_asistencia
+      } else if (horarioHoy) {
+        estadoHoy = 'Pendiente'
+      }
+
+      const puntualesMes = extractoMes.registros.filter(
+        (r) => r.estado === 'Puntual' || r.estado === 'Tolerancia',
+      ).length
+
+      return res.status(200).json({
+        ok: true,
+        data: {
+          modo: 'docente',
+          fecha,
+          diaSemana,
+          esDiaHabil: !esFinDeSemana && Boolean(horarioHoy),
+          turno,
+          miHorarioHoy: horarioHoy
+            ? {
+                esLaboral: true,
+                horaEntrada: horarioHoy.hora_entrada,
+                horaSalida: horarioHoy.hora_salida,
+                nombreTurno: horarioHoy.nombre_turno,
+                toleranciaMinutos: horarioHoy.tolerancia_minutos,
+              }
+            : { esLaboral: false },
+          miJornadaHoy: {
+            estadoHoy,
+            entrada: entradaHoy
+              ? {
+                  hora: entradaHoy.horaFormateada,
+                  estado: entradaHoy.estado_asistencia,
+                  minutosAtraso: entradaHoy.minutos_atraso,
+                }
+              : null,
+            salida: salidaHoy
+              ? {
+                  hora: salidaHoy.horaFormateada,
+                  estado: salidaHoy.estado_asistencia,
+                }
+              : null,
+            licenciaHoy: licenciaHoyPropia,
+          },
+          miResumenMes: {
+            mes,
+            nombreMes: Reporte.NOMBRES_MES[mes] || '',
+            gestion,
+            diasProgramados: extractoMes.diasProgramados,
+            diasAsistidos: extractoMes.diasAsistidos,
+            puntuales: puntualesMes,
+            atrasos: extractoMes.atrasos,
+            minutosAtraso: extractoMes.minutosAtraso,
+            licencias: extractoMes.diasJustificados,
+            faltas: extractoMes.faltas,
+            porcentaje: extractoMes.porcentaje,
+          },
+          misJustificaciones: {
+            total: resumenJust.total,
+            pendientes: resumenJust.pendientes,
+            aprobadas: resumenJust.aprobadas,
+            rechazadas: resumenJust.rechazadas,
+            recientes: resumenJust.lista,
+          },
+          misUltimasMarcaciones: ultimasMarcas.slice(0, 6).map((m) => ({
+            id_asistencia: m.id_asistencia,
+            fecha: m.fecha,
+            hora: m.horaFormateada,
+            tipo_marca: m.tipo_marca,
+            estado_asistencia: m.estado_asistencia,
+            minutos_atraso: m.minutos_atraso,
+          })),
+        },
+      })
+    }
+
+    // Vista institucional consolidada (Administrador, Directora, Secretaria)
+    const ultimosDias = obtenerUltimosDiasHabiles(fecha, 5)
+    const [
+      programados,
+      marcacionesHoy,
+      licenciasVigentesHoy,
+      resumenJust,
+      plantel,
+      serieUltimosDias,
+    ] = await Promise.all([
+      Asistencia.getProgramadosDia(diaSemana, gestion),
+      Asistencia.getAll({ fecha, limit: 1000 }),
+      Asistencia.getLicenciasVigentesFecha(fecha),
+      Asistencia.getResumenJustificaciones(gestion, mes),
+      Asistencia.getResumenPlantel(gestion),
+      Asistencia.getSerieUltimosDiasHabiles(ultimosDias, gestion),
+    ])
+
+    const entradasHoy = marcacionesHoy.filter((m) => m.tipo_marca === 'Entrada')
+    const salidasHoy = marcacionesHoy.filter((m) => m.tipo_marca === 'Salida')
+
+    const entradaPorPersonal = new Map()
+    for (const m of entradasHoy) {
+      if (!entradaPorPersonal.has(m.id_personal)) {
+        entradaPorPersonal.set(m.id_personal, m)
+      }
+    }
+
+    const licenciasHoyIds = new Set(licenciasVigentesHoy.map((l) => l.id_personal))
+    for (const [idP, m] of entradaPorPersonal.entries()) {
+      if (m.estado_asistencia === 'Justificado') {
+        licenciasHoyIds.add(idP)
+      }
+    }
+
+    let puntualesHoy = 0
+    let atrasosHoy = 0
+    const asistieronIds = new Set()
+
+    for (const [idP, m] of entradaPorPersonal.entries()) {
+      if (m.estado_asistencia === 'Puntual' || m.estado_asistencia === 'Tolerancia') {
+        puntualesHoy += 1
+        asistieronIds.add(idP)
+      } else if (m.estado_asistencia === 'Atraso') {
+        atrasosHoy += 1
+        asistieronIds.add(idP)
+      }
+    }
+
+    const programadosIds = new Set(programados.map((p) => p.id_personal))
+    const licenciasProgramadosHoy = [...licenciasHoyIds].filter(
+      (idP) => programadosIds.has(idP) && !asistieronIds.has(idP),
+    ).length
+
+    const pendientesPorMarcar = programados.filter(
+      (p) =>
+        !asistieronIds.has(p.id_personal) &&
+        !licenciasHoyIds.has(p.id_personal) &&
+        p.estado_laboral !== 'Licencia',
+    )
+
+    const programadosHoy = programados.length
+    const asistieronHoy = puntualesHoy + atrasosHoy
+    const enLicenciaHoy = licenciasHoyIds.size
+    const faltanMarcarHoy = pendientesPorMarcar.length
+    const esperadosEfectivos = Math.max(0, programadosHoy - licenciasProgramadosHoy)
+    const porcentajeAsistencia =
+      esperadosEfectivos > 0
+        ? Math.min(100, Math.round((asistieronHoy / esperadosEfectivos) * 100))
+        : 0
+
+    return res.status(200).json({
+      ok: true,
+      data: {
+        modo: 'institucional',
+        fecha,
+        diaSemana,
+        esDiaHabil: !esFinDeSemana && programadosHoy > 0,
+        turno,
+        resumenHoy: {
+          programadosHoy,
+          esperadosEfectivos,
+          asistieronHoy,
+          puntualesHoy,
+          atrasosHoy,
+          salidasHoy: salidasHoy.length,
+          enLicenciaHoy,
+          faltanMarcarHoy,
+          porcentajeAsistencia,
+        },
+        justificaciones: {
+          pendientes: resumenJust.pendientes,
+          aprobadasVigentesHoy: licenciasVigentesHoy.length,
+          solicitadasMes: resumenJust.solicitadasMes,
+          rechazadasMes: resumenJust.rechazadasMes,
+          total: resumenJust.total,
+        },
+        plantel,
+        serieUltimosDias,
+        listasOperativas: {
+          pendientesPorMarcar,
+          enLicenciaHoy: licenciasVigentesHoy,
+          justificacionesPendientes: resumenJust.lista,
+          ultimasMarcacionesHoy: marcacionesHoy.slice(0, 6).map((m) => ({
+            id_asistencia: m.id_asistencia,
+            id_personal: m.id_personal,
+            nombre_funcionario: m.nombre_funcionario,
+            iniciales: m.iniciales,
+            cargo: m.cargo,
+            fecha: m.fecha,
+            hora: m.horaFormateada,
+            tipo_marca: m.tipo_marca,
+            estado_asistencia: m.estado_asistencia,
+            minutos_atraso: m.minutos_atraso,
+          })),
+        },
       },
     })
   } catch (err) {

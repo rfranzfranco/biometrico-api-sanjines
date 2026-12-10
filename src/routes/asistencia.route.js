@@ -6,6 +6,7 @@ const { verificarToken, requerirRoles } = require('../middlewares/auth.middlewar
 router.get('/', verificarToken, AsistenciaController.getAll)
 router.get('/consolidadas', verificarToken, AsistenciaController.getConsolidadas)
 router.get('/metricas', verificarToken, AsistenciaController.getMetricas)
+router.get('/resumen-inicio', verificarToken, AsistenciaController.getResumenInicio)
 
 router.post(
   '/marcar',
