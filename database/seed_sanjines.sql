@@ -92,12 +92,12 @@ INSERT INTO `t_personal` (
 (34, 2, '40111', '3504898', '350489', 'Cecilia Celia', 'Cayoja', 'Ninaja', '71829333', 'ED. INICIAL FAM COM', 'Maestro Normalista', '2da', 20, 'MAEI 1 SECC A', 984, 88, 'Activo'),
 (35, 2, '40111', '3061199', '306119', 'Eva Rudht', 'Challapa', 'Quechover', '71829334', 'ED. INICIAL FAM COM', 'Maestro Normalista', 'M', 28, 'MAEI 1 SECC B', 986, 88, 'Activo');
 
--- 7. Cuentas de usuario iniciales (hash bcryptjs de 'admin123')
-INSERT INTO `t_usuario` (`id_usuario`, `id_personal`, `id_rol`, `nombre_usuario`, `contrasena`, `estado`, `ultimo_acceso`) VALUES
-(1, 1, 1, 'directora', '$2a$10$UT8E1lTdR4uqfL3vlP/ls.0m4gI8uCmLLuET2KcGDkwH.jwwcI8Qq', 'Activo', NULL),
-(2, 29, 2, 'secretaria', '$2a$10$KxiOpE1nWUJ9SGa0OQOsN.NaU2CxGtbMFZDZrUqFc0TusrL8zCMBC', 'Activo', NULL),
-(3, 25, 3, 'admin', '$2a$10$Kfoay.Q3NAMdUCYY0sAGfu6E.GlwdQscwmh81mazrMPUgFDu9t3Wi', 'Activo', NULL),
-(4, 2, 4, 'docente', '$2a$10$4vIB.lmHxP0c.QglvezzC.ZOv0emY9O9nkL/x7SKh6iv3NkwLx4U6', 'Activo', NULL);
+-- 7. Cuentas de usuario iniciales por correo institucional (hash bcryptjs de 'admin123')
+INSERT INTO `t_usuario` (`id_usuario`, `id_personal`, `id_rol`, `nombre_usuario`, `contrasena`, `estado`, `debe_cambiar_contrasena`, `fecha_cambio_contrasena`, `ultimo_acceso`) VALUES
+(1, 1, 1, 'directora@sanjines1.edu.bo', '$2a$10$UT8E1lTdR4uqfL3vlP/ls.0m4gI8uCmLLuET2KcGDkwH.jwwcI8Qq', 'Activo', 0, NULL, NULL),
+(2, 29, 2, 'secretaria@sanjines1.edu.bo', '$2a$10$KxiOpE1nWUJ9SGa0OQOsN.NaU2CxGtbMFZDZrUqFc0TusrL8zCMBC', 'Activo', 0, NULL, NULL),
+(3, 25, 3, 'admin@sanjines1.edu.bo', '$2a$10$Kfoay.Q3NAMdUCYY0sAGfu6E.GlwdQscwmh81mazrMPUgFDu9t3Wi', 'Activo', 0, NULL, NULL),
+(4, 2, 4, 'docente@sanjines1.edu.bo', '$2a$10$4vIB.lmHxP0c.QglvezzC.ZOv0emY9O9nkL/x7SKh6iv3NkwLx4U6', 'Activo', 0, NULL, NULL);
 
 -- 8. Muestras biometricas iniciales de ejemplo (dedos 0..9)
 INSERT INTO `t_huella_biometrica` (`id_personal`, `numero_dedo`, `plantilla_fmd`, `calidad_muestra`) VALUES

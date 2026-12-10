@@ -10,6 +10,8 @@ const BASE_USUARIO_SELECT = `
     u.id_rol,
     u.nombre_usuario,
     u.estado,
+    u.debe_cambiar_contrasena,
+    DATE_FORMAT(u.fecha_cambio_contrasena, '%Y-%m-%d %H:%i:%s') AS fecha_cambio_contrasena,
     DATE_FORMAT(u.ultimo_acceso, '%Y-%m-%d %H:%i:%s') AS ultimo_acceso,
     r.nombre_rol,
     r.descripcion AS rol_descripcion,
@@ -108,11 +110,18 @@ Usuario.existeRol = async (idRol) => {
   return rows[0] || null
 }
 
-Usuario.create = async ({ id_personal, id_rol, nombre_usuario, contrasenaHash, estado = 'Activo' }) => {
+Usuario.create = async ({
+  id_personal,
+  id_rol,
+  nombre_usuario,
+  contrasenaHash,
+  estado = 'Activo',
+  debe_cambiar_contrasena = 1,
+}) => {
   const [result] = await db.query(
-    `INSERT INTO t_usuario (id_personal, id_rol, nombre_usuario, contrasena, estado)
-     VALUES (?, ?, ?, ?, ?)`,
-    [id_personal, id_rol, nombre_usuario, contrasenaHash, estado],
+    `INSERT INTO t_usuario (id_personal, id_rol, nombre_usuario, contrasena, estado, debe_cambiar_contrasena)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [id_personal, id_rol, nombre_usuario, contrasenaHash, estado, debe_cambiar_contrasena ? 1 : 0],
   )
   return Usuario.getById(result.insertId)
 }
@@ -137,10 +146,10 @@ Usuario.updateEstado = async (idUsuario, estado) => {
   return Usuario.getById(idUsuario)
 }
 
-Usuario.updatePassword = async (idUsuario, contrasenaHash) => {
+Usuario.updatePassword = async (idUsuario, contrasenaHash, debeCambiarContrasena = 1) => {
   const [result] = await db.query(
-    'UPDATE t_usuario SET contrasena = ? WHERE id_usuario = ?',
-    [contrasenaHash, idUsuario],
+    'UPDATE t_usuario SET contrasena = ?, debe_cambiar_contrasena = ? WHERE id_usuario = ?',
+    [contrasenaHash, debeCambiarContrasena ? 1 : 0, idUsuario],
   )
   return result.affectedRows > 0
 }

@@ -45,10 +45,10 @@ test.before(async () => {
   const { port } = server.address()
   baseUrl = `http://127.0.0.1:${port}`
 
-  adminToken = await loginAs('admin')
-  secretariaToken = await loginAs('secretaria')
-  directoraToken = await loginAs('directora')
-  docenteToken = await loginAs('docente')
+  adminToken = await loginAs('admin@sanjines1.edu.bo')
+  secretariaToken = await loginAs('secretaria@sanjines1.edu.bo')
+  directoraToken = await loginAs('directora@sanjines1.edu.bo')
+  docenteToken = await loginAs('docente@sanjines1.edu.bo')
 })
 
 test.after(async () => {

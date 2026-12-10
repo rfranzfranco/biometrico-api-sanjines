@@ -16,25 +16,29 @@ async function validarContrasena(passwordPlano, row) {
 
 AuthController.login = async (req, res, next) => {
   try {
-    const username = String(req.body?.username || req.body?.nombre_usuario || '').trim()
+    const username = String(
+      req.body?.email || req.body?.correo || req.body?.username || req.body?.nombre_usuario || '',
+    )
+      .trim()
+      .toLowerCase()
     const password = String(req.body?.password || req.body?.contrasena || req.body?.clave || '').trim()
 
     if (!username || !password) {
-      throw new AppError('Ingrese su nombre de usuario y contraseña.', 400, {
+      throw new AppError('Ingrese su correo electrónico y contraseña.', 400, {
         code: 'MISSING_CREDENTIALS',
       })
     }
 
     const row = await Auth.buscarPorUsername(username)
     if (!row) {
-      throw new AppError('Usuario o contraseña incorrectos.', 401, {
+      throw new AppError('Correo electrónico o contraseña incorrectos.', 401, {
         code: 'INVALID_CREDENTIALS',
       })
     }
 
     const valida = await validarContrasena(password, row)
     if (!valida) {
-      throw new AppError('Usuario o contraseña incorrectos.', 401, {
+      throw new AppError('Correo electrónico o contraseña incorrectos.', 401, {
         code: 'INVALID_CREDENTIALS',
       })
     }

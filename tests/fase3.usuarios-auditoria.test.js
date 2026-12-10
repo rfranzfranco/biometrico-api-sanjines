@@ -6,6 +6,7 @@ process.env.NODE_ENV = 'test'
 
 const app = require('../app')
 const db = require('../src/config/db')
+const mailService = require('../src/services/mail.service')
 
 let server
 let baseUrl
@@ -32,10 +33,10 @@ test.before(async () => {
   const { port } = server.address()
   baseUrl = `http://127.0.0.1:${port}`
 
-  adminToken = (await loginAs('admin')).body.token
-  directoraToken = (await loginAs('directora')).body.token
-  secretariaToken = (await loginAs('secretaria')).body.token
-  docenteToken = (await loginAs('docente')).body.token
+  adminToken = (await loginAs('admin@sanjines1.edu.bo')).body.token
+  directoraToken = (await loginAs('directora@sanjines1.edu.bo')).body.token
+  secretariaToken = (await loginAs('secretaria@sanjines1.edu.bo')).body.token
+  docenteToken = (await loginAs('docente@sanjines1.edu.bo')).body.token
 
   // Crear un funcionario temporal para aislar las pruebas 1:1 de t_usuario
   const suffix = String(Date.now()).slice(-6)
@@ -93,7 +94,23 @@ test('Fase 3: GET /api/usuarios respeta RBAC (Admin/Directora OK, Secretaria/Doc
 })
 
 test('Fase 3: CRUD Usuarios, 1:1 conflicto 409, reseteo de clave, suspension inmediata y baja logica obligatoria', async () => {
-  const username = `qa_user_${String(Date.now()).slice(-5)}`
+  const username = `qa.user.${String(Date.now()).slice(-5)}@sanjines1.edu.bo`
+
+  // Rechaza formato de correo invalido (400)
+  const resInvalidEmail = await fetch(`${baseUrl}/api/usuarios`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${adminToken}`,
+    },
+    body: JSON.stringify({
+      id_personal: tempPersonalId,
+      id_rol: 4,
+      nombre_usuario: 'usuario_sin_arroba',
+      clave: 'Password123',
+    }),
+  })
+  assert.equal(resInvalidEmail.status, 400)
 
   // Directora no puede crear cuentas (solo lectura)
   const resDirPost = await fetch(`${baseUrl}/api/usuarios`, {
@@ -111,7 +128,7 @@ test('Fase 3: CRUD Usuarios, 1:1 conflicto 409, reseteo de clave, suspension inm
   })
   assert.equal(resDirPost.status, 403)
 
-  // Admin crea cuenta con hash bcryptjs
+  // Admin crea cuenta por correo con hash bcryptjs y respaldo sin bloqueo cuando SMTP no esta configurado
   const resCreate = await fetch(`${baseUrl}/api/usuarios`, {
     method: 'POST',
     headers: {
@@ -129,6 +146,11 @@ test('Fase 3: CRUD Usuarios, 1:1 conflicto 409, reseteo de clave, suspension inm
   assert.equal(resCreate.status, 201)
   assert.equal(bodyCreate.data.nombre_usuario, username)
   assert.equal(bodyCreate.data.rol.nombre_rol, 'Docente')
+  assert.equal(bodyCreate.data.debe_cambiar_contrasena, true)
+  assert.equal(bodyCreate.notificacion_correo.enviado, false)
+  assert.equal(bodyCreate.respaldo_credenciales.correo, username)
+  assert.equal(bodyCreate.respaldo_credenciales.clave_temporal, 'Password123')
+  assert.ok(bodyCreate.respaldo_credenciales.enlace_login.includes(`/login?email=${encodeURIComponent(username)}`))
   createdUserId = bodyCreate.data.id_usuario
 
   // Conflicto 1:1 (mismo id_personal devuelve 409)
@@ -141,7 +163,7 @@ test('Fase 3: CRUD Usuarios, 1:1 conflicto 409, reseteo de clave, suspension inm
     body: JSON.stringify({
       id_personal: tempPersonalId,
       id_rol: 4,
-      nombre_usuario: `${username}_2`,
+      nombre_usuario: `dup.${username}`,
       clave: 'Password123',
     }),
   })
@@ -152,7 +174,7 @@ test('Fase 3: CRUD Usuarios, 1:1 conflicto 409, reseteo de clave, suspension inm
   assert.equal(loginInicial.status, 200)
   const userToken = loginInicial.body.token
 
-  // Restablecer clave y verificar login con nueva clave
+  // Restablecer clave y verificar login con nueva clave + respaldo sin bloqueo
   const resReset = await fetch(`${baseUrl}/api/usuarios/${createdUserId}/password`, {
     method: 'PATCH',
     headers: {
@@ -161,7 +183,10 @@ test('Fase 3: CRUD Usuarios, 1:1 conflicto 409, reseteo de clave, suspension inm
     },
     body: JSON.stringify({ nueva_clave: 'NuevaClave456' }),
   })
+  const bodyReset = await resReset.json()
   assert.equal(resReset.status, 200)
+  assert.equal(bodyReset.notificacion_correo.enviado, false)
+  assert.equal(bodyReset.respaldo_credenciales.clave_temporal, 'NuevaClave456')
 
   const loginVieja = await loginAs(username, 'Password123')
   assert.equal(loginVieja.status, 401)
@@ -263,4 +288,49 @@ test('Fase 3: GET /api/auditoria y /resumen respetan RBAC y devuelven eventos co
   assert.ok(bodyResumen.data.total > 0)
   assert.equal(typeof bodyResumen.data.accesos, 'number')
   assert.ok(Array.isArray(bodyResumen.data.modulos))
+})
+
+test('Etapa 9.3: mail.service envia correo institucional con enlace directo y aplica fallback ante error SMTP', async () => {
+  let payloadEnviado = null
+  mailService.setTransporterFactory(() => ({
+    async sendMail(opts) {
+      payloadEnviado = opts
+      return { messageId: 'msg-test-001' }
+    },
+  }))
+
+  try {
+    const ok = await mailService.enviarCredencialesCuenta({
+      destinatario: 'prueba@sanjines1.edu.bo',
+      nombreFuncionario: 'Juana <Perez>',
+      rol: 'Docente',
+      claveTemporal: 'ClaveTemp99',
+      tipo: 'creacion',
+    })
+    assert.equal(ok.enviado, true)
+    assert.equal(ok.messageId, 'msg-test-001')
+    assert.equal(payloadEnviado.to, 'prueba@sanjines1.edu.bo')
+    assert.ok(payloadEnviado.html.includes('/login?email=prueba%40sanjines1.edu.bo'))
+    assert.ok(payloadEnviado.html.includes('ClaveTemp99'))
+    assert.ok(payloadEnviado.html.includes('Juana &lt;Perez&gt;'))
+
+    // Fallo de transporte SMTP no debe lanzar excepcion (fallback sin bloqueo)
+    mailService.setTransporterFactory(() => ({
+      async sendMail() {
+        throw new Error('ECONNREFUSED')
+      },
+    }))
+    const fallback = await mailService.enviarCredencialesCuenta({
+      destinatario: 'prueba@sanjines1.edu.bo',
+      nombreFuncionario: 'Juana Perez',
+      rol: 'Docente',
+      claveTemporal: 'ClaveTemp99',
+      tipo: 'restablecimiento',
+    })
+    assert.equal(fallback.enviado, false)
+    assert.equal(fallback.motivo, 'SMTP_ERROR')
+    assert.ok(fallback.enlace_login.includes('/login?email=prueba%40sanjines1.edu.bo'))
+  } finally {
+    mailService.setTransporterFactory(null)
+  }
 })
