@@ -44,11 +44,19 @@ function errorHandler(err, req, res, _next) {
 
   // Errores de subida de archivos con Multer
   if (err.name === 'MulterError') {
-    const mensaje =
-      err.code === 'LIMIT_FILE_SIZE'
-        ? 'El archivo adjunto excede el tamaño máximo permitido de 5 MB.'
-        : 'Error al procesar el archivo adjunto.'
-    return res.status(400).json({ ok: false, error: mensaje })
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      const maxMb = Number(process.env.MAX_UPLOAD_MB) || 5
+      return res.status(413).json({
+        ok: false,
+        code: 'FILE_TOO_LARGE',
+        error: `El archivo adjunto excede el tamaño máximo permitido de ${maxMb} MB.`,
+      })
+    }
+    return res.status(400).json({
+      ok: false,
+      code: 'UPLOAD_ERROR',
+      error: 'Error al procesar el archivo adjunto.',
+    })
   }
 
   // Mapeo de codigos frecuentes de MySQL 8

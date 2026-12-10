@@ -48,14 +48,52 @@ function fileFilter(_req, file, cb) {
   return cb(null, true)
 }
 
+const rawMaxMb = Number(process.env.MAX_UPLOAD_MB)
+const MAX_UPLOAD_MB =
+  Number.isFinite(rawMaxMb) && rawMaxMb >= 1 && rawMaxMb <= 20 ? rawMaxMb : 5
+const MAX_FILE_SIZE_BYTES = Math.round(MAX_UPLOAD_MB * 1024 * 1024)
+
 const uploadJustificacion = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: 5 * 1024 * 1024, // 5 MB maximo
+    fileSize: MAX_FILE_SIZE_BYTES,
     files: 1,
   },
 })
+
+function subirArchivoJustificacion(req, res, next) {
+  uploadJustificacion.single('archivo')(req, res, (err) => {
+    if (!err) return next()
+    if (err.name === 'MulterError') {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return next(
+          new AppError(
+            `El archivo adjunto excede el tamaño máximo permitido de ${MAX_UPLOAD_MB} MB.`,
+            413,
+            { code: 'FILE_TOO_LARGE', cause: err },
+          ),
+        )
+      }
+      if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
+        return next(
+          new AppError(
+            'Solo se permite adjuntar un único archivo de respaldo por solicitud.',
+            400,
+            { code: 'INVALID_UPLOAD', cause: err },
+          ),
+        )
+      }
+      return next(
+        new AppError('Error al procesar el archivo adjunto.', 400, {
+          code: 'UPLOAD_ERROR',
+          cause: err,
+        }),
+      )
+    }
+    return next(err)
+  })
+}
 
 /**
  * Valida la firma binaria real (magic bytes) del archivo subido para impedir
@@ -122,8 +160,11 @@ function resolverRutaAdjunto(nombreArchivo) {
 
 module.exports = {
   UPLOAD_DIR,
+  MAX_UPLOAD_MB,
+  MAX_FILE_SIZE_BYTES,
   EXTENSION_A_MIME,
   uploadJustificacion,
+  subirArchivoJustificacion,
   verificarFirmaBinaria,
   eliminarArchivoSeguro,
   resolverRutaAdjunto,

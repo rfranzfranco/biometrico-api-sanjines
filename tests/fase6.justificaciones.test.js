@@ -8,7 +8,7 @@ process.env.NODE_ENV = 'test'
 
 const app = require('../app')
 const db = require('../src/config/db')
-const { UPLOAD_DIR } = require('../src/middlewares/upload.middleware')
+const { UPLOAD_DIR, MAX_FILE_SIZE_BYTES } = require('../src/middlewares/upload.middleware')
 
 let server
 let baseUrl
@@ -128,6 +128,43 @@ test('Fase 6: POST /api/justificaciones valida adjunto obligatorio, rechaza MIME
     body: fdFakePdf,
   })
   assert.equal(resFake.status, 400)
+  assert.equal(fs.readdirSync(UPLOAD_DIR).length, archivosAntes)
+
+  // 3b. Archivo vacio (0 bytes) -> 400 EMPTY_FILE y sin archivo huerfano
+  const fdVacio = new FormData()
+  fdVacio.append('id_tipo_justificacion', '1')
+  fdVacio.append('fecha_inicio', FECHA_INI)
+  fdVacio.append('fecha_fin', FECHA_FIN)
+  fdVacio.append('motivo', 'Intento con archivo PDF vacio de cero bytes.')
+  fdVacio.append('archivo', new Blob([], { type: 'application/pdf' }), 'vacio.pdf')
+
+  const resVacio = await fetch(`${baseUrl}/api/justificaciones`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${docenteToken}` },
+    body: fdVacio,
+  })
+  const bodyVacio = await resVacio.json()
+  assert.equal(resVacio.status, 400)
+  assert.equal(bodyVacio.code, 'EMPTY_FILE')
+  assert.equal(fs.readdirSync(UPLOAD_DIR).length, archivosAntes)
+
+  // 3c. Archivo que excede el limite maximo (> 5 MB) -> 413 FILE_TOO_LARGE y sin archivo huerfano
+  const bufferExcedido = Buffer.concat([PDF_MINIMO, Buffer.alloc(MAX_FILE_SIZE_BYTES + 1024, 0x20)])
+  const fdGrande = new FormData()
+  fdGrande.append('id_tipo_justificacion', '1')
+  fdGrande.append('fecha_inicio', FECHA_INI)
+  fdGrande.append('fecha_fin', FECHA_FIN)
+  fdGrande.append('motivo', 'Intento con archivo que excede el limite maximo permitido.')
+  fdGrande.append('archivo', new Blob([bufferExcedido], { type: 'application/pdf' }), 'pesado.pdf')
+
+  const resGrande = await fetch(`${baseUrl}/api/justificaciones`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${docenteToken}` },
+    body: fdGrande,
+  })
+  const bodyGrande = await resGrande.json()
+  assert.equal(resGrande.status, 413)
+  assert.equal(bodyGrande.code, 'FILE_TOO_LARGE')
   assert.equal(fs.readdirSync(UPLOAD_DIR).length, archivosAntes)
 
   // 4. Subida real de PDF valido por Docente (id_personal = 2) -> 201
