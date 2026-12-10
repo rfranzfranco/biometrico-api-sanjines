@@ -1,3 +1,4 @@
+// Controlador CRUD de cuentas por correo (relación 1:1 con personal), claves temporales y baja lógica.
 const bcrypt = require('bcryptjs')
 const Usuario = require('../models/Usuario')
 const Personal = require('../models/Personal')
@@ -64,6 +65,7 @@ UsuarioController.create = async (req, res, next) => {
     const claveRecibida = String(
       req.body?.clave ?? req.body?.password ?? req.body?.contrasena ?? '',
     ).trim()
+    // Si no llega clave explícita, genera una temporal criptográfica de un solo uso.
     const clavePlana = claveRecibida || generarClaveTemporal()
     const estado = String(req.body?.estado || 'Activo').trim()
 
@@ -215,6 +217,7 @@ UsuarioController.update = async (req, res, next) => {
       throw new AppError('El rol seleccionado no existe.', 400)
     }
 
+    // Impide que el administrador se degrade o inhabilite su propia cuenta en sesión activa.
     if (Number(req.user.id_usuario) === id && estado !== 'Activo') {
       throw new AppError('No puede suspender ni inactivar su propia cuenta en sesión activa.', 400)
     }

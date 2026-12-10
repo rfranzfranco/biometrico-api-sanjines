@@ -1,3 +1,4 @@
+// Controlador de justificaciones y licencias: adjuntos verificados, dictamen exclusivo de Directora y sincronización laboral.
 const fs = require('node:fs')
 const path = require('node:path')
 const Justificacion = require('../models/Justificacion')

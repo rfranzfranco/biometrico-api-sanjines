@@ -1,3 +1,4 @@
+// Middleware de autenticación JWT Bearer, verificación de cuenta activa en MySQL y control RBAC.
 const jwt = require('jsonwebtoken')
 const db = require('../config/db')
 const { AppError } = require('./error.middleware')
@@ -73,6 +74,7 @@ async function verificarToken(req, res, next) {
       debe_cambiar_contrasena: debeCambiarContrasena,
     }
 
+    // Rutas mínimas permitidas mientras el usuario tiene cambio de clave temporal pendiente.
     const rutaLimpia = String(req.originalUrl || '').split('?')[0].replace(/\/+$/, '')
     if (debeCambiarContrasena && !RUTAS_EXENTAS_CAMBIO_CLAVE.has(rutaLimpia)) {
       throw new AppError(

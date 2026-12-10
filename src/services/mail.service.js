@@ -1,7 +1,9 @@
+// Servicio SMTP institucional con nodemailer y respaldo no bloqueante ante ausencia o fallo de envío.
 const nodemailer = require('nodemailer')
 
 let customTransporterFactory = null
 
+// Escapa contenido dinámico antes de interpolarlo en el correo HTML institucional.
 function escapeHtml(texto) {
   return String(texto ?? '')
     .replace(/&/g, '&amp;')
@@ -24,6 +26,7 @@ function construirEnlaceLogin(correo) {
 
 function estaConfigurado() {
   if (customTransporterFactory) return true
+  // Evita envíos SMTP reales durante la suite automatizada salvo transporte mock inyectado.
   if (process.env.NODE_ENV === 'test') return false
   return Boolean(
     String(process.env.SMTP_HOST || '').trim() &&

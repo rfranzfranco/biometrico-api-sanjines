@@ -1,3 +1,4 @@
+// Controlador de asistencias biométricas: cálculo normativo de tolerancia, monitoreo consolidado y resumen de Inicio.
 const Asistencia = require('../models/Asistencia')
 const Personal = require('../models/Personal')
 const Turno = require('../models/Turno')

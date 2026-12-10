@@ -1,3 +1,4 @@
+// Modelo de t_usuario (1:1 con t_personal): consultas sin exponer hash de contraseña y baja estrictamente lógica.
 const db = require('../config/db')
 const Auth = require('./Auth')
 

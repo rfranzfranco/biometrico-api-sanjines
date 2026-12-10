@@ -1,3 +1,4 @@
+// Gestión segura de adjuntos de justificaciones: límite de tamaño configurable, MIME y firma binaria.
 const fs = require('node:fs')
 const path = require('node:path')
 const crypto = require('node:crypto')

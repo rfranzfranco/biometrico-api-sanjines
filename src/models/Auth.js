@@ -1,3 +1,4 @@
+// Modelo de autenticación: hidrata rol y ficha personal y formatea la respuesta pública sin datos sensibles.
 const db = require('../config/db')
 
 const Auth = {}

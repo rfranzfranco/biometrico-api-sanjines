@@ -1,3 +1,4 @@
+// Controlador de sesión JWT: inicio/cierre de sesión, perfil activo y cambio definitivo de contraseña.
 const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
 const Auth = require('../models/Auth')
@@ -44,6 +45,7 @@ AuthController.login = async (req, res, next) => {
       })
     }
 
+    // Respuesta 401 genérica en usuario o clave inválida para evitar enumeración de cuentas.
     const row = await Auth.buscarPorUsername(username)
     if (!row) {
       throw new AppError('Correo electrónico o contraseña incorrectos.', 401, {
@@ -127,6 +129,7 @@ AuthController.logout = async (req, res, next) => {
       nivel_severidad: 'Info',
     })
 
+    // Limpia cookies y almacenamiento del cliente al cerrar sesión en terminales compartidas.
     res.setHeader('Clear-Site-Data', '"cookies", "storage", "cache"')
     return res.status(200).json({
       ok: true,

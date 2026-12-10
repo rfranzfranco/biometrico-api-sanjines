@@ -1,3 +1,4 @@
+// Controlador de programación semanal de horarios y asignación masiva atómica sobre franjas deduplicadas.
 const Horario = require('../models/Horario')
 const Turno = require('../models/Turno')
 const Personal = require('../models/Personal')

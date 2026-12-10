@@ -1,3 +1,5 @@
+// Punto de entrada Express 5 de BioCheck Sanjinés (U.E. José Ignacio de Sanjinés 1, SIE 81230110).
+// Registra cabeceras de seguridad, CORS explícito, rutas REST MRC y manejo centralizado de errores.
 require('dotenv').config()
 const express = require('express')
 const cors = require('cors')

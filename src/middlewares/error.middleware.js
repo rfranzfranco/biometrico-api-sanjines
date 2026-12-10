@@ -1,3 +1,4 @@
+// Clases y manejadores globales de errores HTTP (AppError, límites de subida Multer y errores MySQL).
 class AppError extends Error {
   constructor(message, statusCode = 500, options = {}) {
     super(message, options.cause ? { cause: options.cause } : undefined)

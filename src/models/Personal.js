@@ -1,3 +1,4 @@
+// Modelo 3FN de t_personal con baja lógica atómica (inactiva horarios y cuenta vinculada sin DELETE físico).
 const db = require('../config/db')
 
 const Personal = {}
