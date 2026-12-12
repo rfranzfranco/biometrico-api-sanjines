@@ -7,6 +7,7 @@ process.env.NODE_ENV = 'test'
 const app = require('../app')
 const db = require('../src/config/db')
 const mailService = require('../src/services/mail.service')
+const Auditoria = require('../src/models/Auditoria')
 const { generarClaveTemporal, validarPoliticaContrasena } = require('../src/utils/passwordUtils')
 
 let server
@@ -440,4 +441,14 @@ test('Etapa 9.4: clave temporal criptografica, bloqueo 403 PASSWORD_CHANGE_REQUI
     [createdUserId],
   )
   assert.equal(audRows.length, 1)
+})
+
+test('Paquete A: Auditoria.obtenerIpCliente ignora X-Forwarded-For sin trust proxy y normaliza ::ffff:', () => {
+  const reqFalsificado = {
+    ip: '::ffff:192.168.1.45',
+    get: (h) => (h.toLowerCase() === 'x-forwarded-for' ? '1.2.3.4, 5.6.7.8' : undefined),
+    socket: { remoteAddress: '10.0.0.1' },
+  }
+  assert.equal(Auditoria.obtenerIpCliente(reqFalsificado), '192.168.1.45')
+  assert.equal(Auditoria.obtenerIpCliente({ socket: { remoteAddress: '::ffff:127.0.0.1' } }), '127.0.0.1')
 })

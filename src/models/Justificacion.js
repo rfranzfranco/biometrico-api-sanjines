@@ -285,58 +285,89 @@ Justificacion.dictaminar = async (
       const diasRango = enumerarFechasRango(fechaInicio, fechaFin)
       const obsAsistencia = `Justificado (${sol.nombre_tipo}): ${sol.motivo}`
 
-      for (const dia of diasRango) {
-        // Consultar si el funcionario tiene horario laboral activo en ese dia de la semana
-        const [horarios] = await conn.query(
-          `SELECT h.id_horario, h.hora_entrada
+      // Precarga horarios activos y entradas existentes en 2 consultas para evitar bucle N+1 en rangos largos.
+      const gestiones = [...new Set(diasRango.map((d) => d.gestion))]
+      const horariosMap = new Map()
+      const asistenciasMap = new Map()
+
+      if (gestiones.length > 0) {
+        const [horariosRows] = await conn.query(
+          `SELECT h.id_horario, h.dia_semana, h.vigencia_gestion, h.hora_entrada
            FROM t_asignacion_horario ah
            INNER JOIN t_horario h ON ah.id_horario = h.id_horario
            WHERE ah.id_personal = ?
              AND ah.estado = 'Activo'
-             AND h.dia_semana = ?
-             AND h.vigencia_gestion = ?
-           ORDER BY ah.id_asignacion DESC
-           LIMIT 1`,
-          [sol.id_personal, dia.diaSemana, dia.gestion],
+             AND h.vigencia_gestion IN (?)
+           ORDER BY ah.id_asignacion DESC`,
+          [sol.id_personal, gestiones],
         )
+        for (const h of horariosRows) {
+          const clave = `${Number(h.vigencia_gestion)}:${h.dia_semana}`
+          if (!horariosMap.has(clave)) {
+            horariosMap.set(clave, h)
+          }
+        }
 
-        if (horarios.length === 0) continue
-
-        const horarioDia = horarios[0]
-        const [asistencias] = await conn.query(
-          `SELECT id_asistencia
+        const [asistenciasRows] = await conn.query(
+          `SELECT id_asistencia, DATE_FORMAT(fecha, '%Y-%m-%d') AS fecha
            FROM t_asistencia
-           WHERE id_personal = ? AND fecha = ? AND tipo_marca = 'Entrada'
-           LIMIT 1`,
-          [sol.id_personal, dia.fechaISO],
+           WHERE id_personal = ?
+             AND fecha BETWEEN ? AND ?
+             AND tipo_marca = 'Entrada'`,
+          [sol.id_personal, fechaInicio, fechaFin],
         )
+        for (const a of asistenciasRows) {
+          if (!asistenciasMap.has(a.fecha)) {
+            asistenciasMap.set(a.fecha, a.id_asistencia)
+          }
+        }
+      }
 
-        if (asistencias.length > 0) {
-          await conn.query(
-            `UPDATE t_asistencia
-             SET estado_asistencia = 'Justificado',
-                 id_justificacion = ?,
-                 minutos_atraso = 0,
-                 observaciones = ?
-             WHERE id_asistencia = ?`,
-            [idJustificacion, obsAsistencia, asistencias[0].id_asistencia],
-          )
+      const idsActualizar = []
+      const filasInsertar = []
+
+      for (const dia of diasRango) {
+        const horarioDia = horariosMap.get(`${dia.gestion}:${dia.diaSemana}`)
+        if (!horarioDia) continue
+
+        const idAsistenciaExistente = asistenciasMap.get(dia.fechaISO)
+        if (idAsistenciaExistente) {
+          idsActualizar.push(idAsistenciaExistente)
         } else {
-          await conn.query(
-            `INSERT INTO t_asistencia
-               (id_personal, id_horario, id_justificacion, fecha, hora_marcada, tipo_marca, minutos_atraso, estado_asistencia, observaciones)
-             VALUES (?, ?, ?, ?, ?, 'Entrada', 0, 'Justificado', ?)`,
-            [
-              sol.id_personal,
-              horarioDia.id_horario,
-              idJustificacion,
-              dia.fechaISO,
-              horarioDia.hora_entrada,
-              obsAsistencia,
-            ],
-          )
+          filasInsertar.push([
+            sol.id_personal,
+            horarioDia.id_horario,
+            idJustificacion,
+            dia.fechaISO,
+            horarioDia.hora_entrada,
+            'Entrada',
+            0,
+            'Justificado',
+            obsAsistencia,
+          ])
         }
         diasJustificadosEnAsistencia += 1
+      }
+
+      if (idsActualizar.length > 0) {
+        await conn.query(
+          `UPDATE t_asistencia
+           SET estado_asistencia = 'Justificado',
+               id_justificacion = ?,
+               minutos_atraso = 0,
+               observaciones = ?
+           WHERE id_asistencia IN (?)`,
+          [idJustificacion, obsAsistencia, idsActualizar],
+        )
+      }
+
+      if (filasInsertar.length > 0) {
+        await conn.query(
+          `INSERT INTO t_asistencia
+             (id_personal, id_horario, id_justificacion, fecha, hora_marcada, tipo_marca, minutos_atraso, estado_asistencia, observaciones)
+           VALUES ?`,
+          [filasInsertar],
+        )
       }
 
       // Si el periodo aprobado incluye la fecha actual en Bolivia, marcar en Licencia
