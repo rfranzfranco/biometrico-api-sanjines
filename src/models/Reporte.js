@@ -1,4 +1,5 @@
 const db = require('../config/db')
+const { obtenerFechaHoyBolivia, formatearHoraCorta } = require('../utils/commonUtils')
 
 const Reporte = {}
 
@@ -34,15 +35,6 @@ const METADATOS_INSTITUCIONALES = {
   zona: 'SUDOESTE',
 }
 
-function obtenerFechaHoyBolivia() {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/La_Paz',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date())
-}
-
 function abreviarFormacion(formacion) {
   const f = String(formacion || '').trim()
   switch (f) {
@@ -57,15 +49,6 @@ function abreviarFormacion(formacion) {
     default:
       return f || 'Maestro Norm.'
   }
-}
-
-function formatearHoraCorta(valor) {
-  if (!valor) return ''
-  const partes = String(valor).trim().split(':')
-  if (partes.length >= 2) {
-    return `${partes[0].padStart(2, '0')}:${partes[1].padStart(2, '0')}`
-  }
-  return String(valor)
 }
 
 function enumerarDiasMes(gestion, mes) {

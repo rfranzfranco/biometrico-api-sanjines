@@ -7,15 +7,11 @@ const Reporte = require('../models/Reporte')
 const Personal = require('../models/Personal')
 const Auditoria = require('../models/Auditoria')
 const { AppError } = require('../middlewares/error.middleware')
+const { parsePositiveInt } = require('../utils/commonUtils')
 
 const ReporteController = {}
 
 const TIPOS_VALIDOS = new Set(['Todos', 'Docente', 'Administrativo'])
-
-function parsePositiveInt(val) {
-  const n = Number(val)
-  return Number.isInteger(n) && n > 0 ? n : null
-}
 
 function parsePeriodo(query) {
   const hoy = Reporte.obtenerFechaHoyBolivia()
@@ -54,18 +50,8 @@ function formatearFechaEmisionBolivia(fechaISO) {
 }
 
 function buscarImagenInstitucional(nombreArchivo) {
-  const posibles = [
-    path.resolve(__dirname, '../../assets', nombreArchivo),
-    path.resolve(
-      __dirname,
-      '../../../sw-proyecto-referencia/ControlAsistencia/ControlAsistencia/Images',
-      nombreArchivo,
-    ),
-  ]
-  for (const ruta of posibles) {
-    if (fs.existsSync(ruta)) return ruta
-  }
-  return null
+  const ruta = path.resolve(__dirname, '../../assets', nombreArchivo)
+  return fs.existsSync(ruta) ? ruta : null
 }
 
 function calcularTotalesPlanilla(items) {

@@ -4,6 +4,7 @@ const Turno = require('../models/Turno')
 const Personal = require('../models/Personal')
 const Auditoria = require('../models/Auditoria')
 const { AppError } = require('../middlewares/error.middleware')
+const { parsePositiveInt } = require('../utils/commonUtils')
 
 const HorarioController = {}
 
@@ -19,11 +20,6 @@ const MAPA_DIAS = {
 }
 
 const REGEX_HORA = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/
-
-function parsePositiveInt(val) {
-  const n = Number(val)
-  return Number.isInteger(n) && n > 0 ? n : null
-}
 
 function parseGestion(raw) {
   if (raw === undefined || raw === null || raw === '') return 2026

@@ -1,4 +1,5 @@
 const db = require('../config/db')
+const { obtenerFechaHoyBolivia } = require('../utils/commonUtils')
 
 const Justificacion = {}
 
@@ -45,15 +46,6 @@ const BASE_JUSTIFICACION_SELECT = `
   LEFT JOIN t_usuario ud ON j.id_usuario_dictamen = ud.id_usuario
   LEFT JOIN t_personal pd ON ud.id_personal = pd.id_personal
 `
-
-function obtenerFechaHoyBolivia() {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/La_Paz',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date())
-}
 
 function enumerarFechasRango(fechaInicio, fechaFin) {
   const fechas = []

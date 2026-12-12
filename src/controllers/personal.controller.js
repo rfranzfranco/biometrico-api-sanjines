@@ -3,15 +3,11 @@ const Personal = require('../models/Personal')
 const Cargo = require('../models/Cargo')
 const Auditoria = require('../models/Auditoria')
 const { AppError } = require('../middlewares/error.middleware')
+const { parsePositiveInt } = require('../utils/commonUtils')
 
 const PersonalController = {}
 
 const ESTADOS_VALIDOS = new Set(['Activo', 'Licencia', 'Baja Lógica'])
-
-function parsePositiveInt(val) {
-  const n = Number(val)
-  return Number.isInteger(n) && n > 0 ? n : null
-}
 
 function parseOptionalInt(val) {
   if (val === null || val === undefined || val === '') return null

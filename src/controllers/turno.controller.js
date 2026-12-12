@@ -1,13 +1,9 @@
 const Turno = require('../models/Turno')
 const Auditoria = require('../models/Auditoria')
 const { AppError } = require('../middlewares/error.middleware')
+const { parsePositiveInt } = require('../utils/commonUtils')
 
 const TurnoController = {}
-
-function parsePositiveInt(val) {
-  const n = Number(val)
-  return Number.isInteger(n) && n > 0 ? n : null
-}
 
 TurnoController.getAll = async (req, res, next) => {
   try {

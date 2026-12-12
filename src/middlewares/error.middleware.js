@@ -43,7 +43,7 @@ function errorHandler(err, req, res, _next) {
     })
   }
 
-  // Errores de subida de archivos con Multer
+  // Errores de subida de archivos con Multer (manejo único centralizado)
   if (err.name === 'MulterError') {
     if (err.code === 'LIMIT_FILE_SIZE') {
       const maxMb = Number(process.env.MAX_UPLOAD_MB) || 5
@@ -51,6 +51,13 @@ function errorHandler(err, req, res, _next) {
         ok: false,
         code: 'FILE_TOO_LARGE',
         error: `El archivo adjunto excede el tamaño máximo permitido de ${maxMb} MB.`,
+      })
+    }
+    if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
+      return res.status(400).json({
+        ok: false,
+        code: 'INVALID_UPLOAD',
+        error: 'Solo se permite adjuntar un único archivo de respaldo por solicitud.',
       })
     }
     return res.status(400).json({

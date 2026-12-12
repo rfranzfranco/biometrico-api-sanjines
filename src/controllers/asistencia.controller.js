@@ -5,10 +5,14 @@ const Turno = require('../models/Turno')
 const Reporte = require('../models/Reporte')
 const Auditoria = require('../models/Auditoria')
 const { AppError } = require('../middlewares/error.middleware')
+const {
+  parsePositiveInt,
+  obtenerFechaHoyBolivia,
+  validarFechaISO,
+} = require('../utils/commonUtils')
 
 const AsistenciaController = {}
 
-const REGEX_FECHA = /^(\d{4})-(\d{2})-(\d{2})$/
 const REGEX_HORA = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/
 const DIAS_SEMANA = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
 const DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
@@ -36,26 +40,7 @@ function obtenerUltimosDiasHabiles(fechaRefISO, cantidad = 5) {
   return resultado
 }
 
-function parsePositiveInt(val) {
-  const n = Number(val)
-  return Number.isInteger(n) && n > 0 ? n : null
-}
-
-/**
- * Obtiene la fecha actual en zona horaria America/La_Paz (UTC-4) sin corrimiento UTC.
- */
-function obtenerFechaHoyBolivia() {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/La_Paz',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date())
-}
-
-/**
- * Obtiene la hora actual en zona horaria America/La_Paz (HH:MM:SS).
- */
+// Obtiene la hora actual en zona horaria America/La_Paz (HH:MM:SS).
 function obtenerHoraAhoraBolivia() {
   const raw = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'America/La_Paz',
@@ -65,25 +50,6 @@ function obtenerHoraAhoraBolivia() {
     hour12: false,
   }).format(new Date())
   return raw.startsWith('24:') ? `00${raw.slice(2)}` : raw
-}
-
-function validarFechaISO(fechaStr, campo = 'fecha') {
-  const m = REGEX_FECHA.exec(String(fechaStr || '').trim())
-  if (!m) {
-    throw new AppError(`Formato inválido en "${campo}". Use YYYY-MM-DD (ej. 2026-03-02).`, 400)
-  }
-  const year = Number(m[1])
-  const month = Number(m[2])
-  const day = Number(m[3])
-  const probe = new Date(Date.UTC(year, month - 1, day, 12, 0, 0))
-  if (
-    probe.getUTCFullYear() !== year ||
-    probe.getUTCMonth() !== month - 1 ||
-    probe.getUTCDate() !== day
-  ) {
-    throw new AppError(`La fecha "${fechaStr}" no existe en el calendario.`, 400)
-  }
-  return `${m[1]}-${m[2]}-${m[3]}`
 }
 
 function normalizarHoraSql(horaStr) {
