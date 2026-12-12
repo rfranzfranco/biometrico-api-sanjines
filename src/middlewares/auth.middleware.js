@@ -1,6 +1,13 @@
+// Middleware de autenticación JWT Bearer, verificación de cuenta activa en MySQL y control RBAC.
 const jwt = require('jsonwebtoken')
 const db = require('../config/db')
 const { AppError } = require('./error.middleware')
+
+const RUTAS_EXENTAS_CAMBIO_CLAVE = new Set([
+  '/api/auth/cambiar-password',
+  '/api/auth/me',
+  '/api/auth/logout',
+])
 
 async function verificarToken(req, res, next) {
   try {
@@ -31,7 +38,8 @@ async function verificarToken(req, res, next) {
 
     // Verificar estado vigente de la cuenta en MySQL (impide uso de tokens tras suspension)
     const [rows] = await db.query(
-      `SELECT u.id_usuario, u.id_personal, u.id_rol, u.nombre_usuario, u.estado, r.nombre_rol
+      `SELECT u.id_usuario, u.id_personal, u.id_rol, u.nombre_usuario, u.estado,
+              u.debe_cambiar_contrasena, r.nombre_rol
        FROM t_usuario u
        INNER JOIN t_rol r ON u.id_rol = r.id_rol
        WHERE u.id_usuario = ?
@@ -54,6 +62,8 @@ async function verificarToken(req, res, next) {
       )
     }
 
+    const debeCambiarContrasena = Boolean(cuenta.debe_cambiar_contrasena)
+
     req.user = {
       id_usuario: cuenta.id_usuario,
       id_personal: cuenta.id_personal,
@@ -61,6 +71,17 @@ async function verificarToken(req, res, next) {
       nombre_rol: cuenta.nombre_rol,
       nombre_usuario: cuenta.nombre_usuario,
       estado: cuenta.estado,
+      debe_cambiar_contrasena: debeCambiarContrasena,
+    }
+
+    // Rutas mínimas permitidas mientras el usuario tiene cambio de clave temporal pendiente.
+    const rutaLimpia = String(req.originalUrl || '').split('?')[0].replace(/\/+$/, '')
+    if (debeCambiarContrasena && !RUTAS_EXENTAS_CAMBIO_CLAVE.has(rutaLimpia)) {
+      throw new AppError(
+        'Debe cambiar su contraseña temporal antes de continuar utilizando el sistema.',
+        403,
+        { code: 'PASSWORD_CHANGE_REQUIRED' },
+      )
     }
 
     return next()

@@ -1,3 +1,4 @@
+// Controlador de justificaciones y licencias: adjuntos verificados, dictamen exclusivo de Directora y sincronización laboral.
 const fs = require('node:fs')
 const path = require('node:path')
 const Justificacion = require('../models/Justificacion')
@@ -171,8 +172,15 @@ JustificacionController.descargarAdjunto = async (req, res, next) => {
 JustificacionController.create = async (req, res, next) => {
   const archivoSubido = req.file || null
   try {
-    // 1. Verificar firma binaria (magic bytes) si se adjunto un archivo
+    // 1. Verificar tamano no vacio y firma binaria (magic bytes) si se adjunto un archivo
     if (archivoSubido) {
+      if (!archivoSubido.size || archivoSubido.size <= 0) {
+        throw new AppError(
+          'El archivo adjunto está vacío (0 bytes). Seleccione un comprobante válido.',
+          400,
+          { code: 'EMPTY_FILE' },
+        )
+      }
       const firmaValida = verificarFirmaBinaria(archivoSubido.path, archivoSubido.mimetype)
       if (!firmaValida) {
         throw new AppError(

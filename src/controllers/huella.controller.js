@@ -1,3 +1,4 @@
+// Controlador de huellas dactilares: máximo 3 dedos por funcionario y cotejo 1:N sin exponer plantillas en listados.
 const Huella = require('../models/Huella')
 const Personal = require('../models/Personal')
 const Auditoria = require('../models/Auditoria')

@@ -1,3 +1,4 @@
+// Modelo append-only de t_auditoria: normaliza IP cliente, registra eventos y resume actividad por módulo/severidad.
 const db = require('../config/db')
 
 const Auditoria = {}

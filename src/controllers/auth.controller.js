@@ -1,10 +1,26 @@
+// Controlador de sesión JWT: inicio/cierre de sesión, perfil activo y cambio definitivo de contraseña.
 const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
 const Auth = require('../models/Auth')
 const Auditoria = require('../models/Auditoria')
+const { validarPoliticaContrasena } = require('../utils/passwordUtils')
 const { AppError } = require('../middlewares/error.middleware')
 
 const AuthController = {}
+
+function firmarToken(usuario) {
+  return jwt.sign(
+    {
+      id_usuario: usuario.id_usuario,
+      id_personal: usuario.id_personal,
+      id_rol: usuario.id_rol,
+      nombre_rol: usuario.rol.nombre_rol,
+      nombre_usuario: usuario.nombre_usuario,
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: process.env.JWT_EXPIRES_IN || '30m' },
+  )
+}
 
 async function validarContrasena(passwordPlano, row) {
   const hash = String(row.contrasena || '')
@@ -16,25 +32,30 @@ async function validarContrasena(passwordPlano, row) {
 
 AuthController.login = async (req, res, next) => {
   try {
-    const username = String(req.body?.username || req.body?.nombre_usuario || '').trim()
+    const username = String(
+      req.body?.email || req.body?.correo || req.body?.username || req.body?.nombre_usuario || '',
+    )
+      .trim()
+      .toLowerCase()
     const password = String(req.body?.password || req.body?.contrasena || req.body?.clave || '').trim()
 
     if (!username || !password) {
-      throw new AppError('Ingrese su nombre de usuario y contraseña.', 400, {
+      throw new AppError('Ingrese su correo electrónico y contraseña.', 400, {
         code: 'MISSING_CREDENTIALS',
       })
     }
 
+    // Respuesta 401 genérica en usuario o clave inválida para evitar enumeración de cuentas.
     const row = await Auth.buscarPorUsername(username)
     if (!row) {
-      throw new AppError('Usuario o contraseña incorrectos.', 401, {
+      throw new AppError('Correo electrónico o contraseña incorrectos.', 401, {
         code: 'INVALID_CREDENTIALS',
       })
     }
 
     const valida = await validarContrasena(password, row)
     if (!valida) {
-      throw new AppError('Usuario o contraseña incorrectos.', 401, {
+      throw new AppError('Correo electrónico o contraseña incorrectos.', 401, {
         code: 'INVALID_CREDENTIALS',
       })
     }
@@ -69,18 +90,7 @@ AuthController.login = async (req, res, next) => {
 
     const actualizado = await Auth.buscarPorIdUsuario(row.id_usuario)
     const usuario = Auth.formatearUsuarioRespuesta(actualizado)
-
-    const token = jwt.sign(
-      {
-        id_usuario: usuario.id_usuario,
-        id_personal: usuario.id_personal,
-        id_rol: usuario.id_rol,
-        nombre_rol: usuario.rol.nombre_rol,
-        nombre_usuario: usuario.nombre_usuario,
-      },
-      process.env.JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES_IN || '30m' },
-    )
+    const token = firmarToken(usuario)
 
     return res.status(200).json({
       ok: true,
@@ -119,6 +129,7 @@ AuthController.logout = async (req, res, next) => {
       nivel_severidad: 'Info',
     })
 
+    // Limpia cookies y almacenamiento del cliente al cerrar sesión en terminales compartidas.
     res.setHeader('Clear-Site-Data', '"cookies", "storage", "cache"')
     return res.status(200).json({
       ok: true,
@@ -151,6 +162,66 @@ AuthController.actualizarPerfil = async (req, res, next) => {
       ok: true,
       message: 'Perfil actualizado correctamente.',
       usuario: Auth.formatearUsuarioRespuesta(row),
+    })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+AuthController.cambiarPassword = async (req, res, next) => {
+  try {
+    const claveActual = String(req.body?.clave_actual || '').trim()
+    const claveNueva = String(req.body?.clave_nueva || '').trim()
+
+    if (!claveActual || !claveNueva) {
+      throw new AppError('Ingrese su contraseña actual y la nueva contraseña.', 400)
+    }
+
+    const row = await Auth.buscarPorIdUsuario(req.user.id_usuario)
+    if (!row) {
+      throw new AppError('No se encontró la cuenta del usuario autenticado.', 404)
+    }
+
+    const actualValida = await validarContrasena(claveActual, row)
+    if (!actualValida) {
+      throw new AppError('La contraseña actual es incorrecta.', 401, {
+        code: 'INVALID_CURRENT_PASSWORD',
+      })
+    }
+
+    const politica = validarPoliticaContrasena(claveNueva)
+    if (!politica.valida) {
+      throw new AppError(politica.error, 400, { code: 'WEAK_PASSWORD' })
+    }
+
+    const esMismaClave = await validarContrasena(claveNueva, row)
+    if (esMismaClave) {
+      throw new AppError('La nueva contraseña debe ser distinta a la contraseña actual.', 400, {
+        code: 'PASSWORD_REUSE_FORBIDDEN',
+      })
+    }
+
+    const nuevoHash = await bcrypt.hash(claveNueva, 10)
+    await Auth.actualizarContrasenaDefinitiva(row.id_usuario, nuevoHash)
+
+    await Auditoria.registrarEvento({
+      id_usuario: row.id_usuario,
+      modulo: 'Autenticación',
+      accion: 'PASSWORD_CHANGE',
+      descripcion: `Cambio de contraseña completado para la cuenta '${row.nombre_usuario}'.`,
+      ip_origen: Auditoria.obtenerIpCliente(req),
+      nivel_severidad: 'Info',
+    })
+
+    const actualizado = await Auth.buscarPorIdUsuario(row.id_usuario)
+    const usuario = Auth.formatearUsuarioRespuesta(actualizado)
+    const token = firmarToken(usuario)
+
+    return res.status(200).json({
+      ok: true,
+      message: 'Contraseña actualizada correctamente.',
+      token,
+      usuario,
     })
   } catch (err) {
     return next(err)

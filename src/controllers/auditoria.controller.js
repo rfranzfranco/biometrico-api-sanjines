@@ -1,3 +1,4 @@
+// Controlador de solo lectura para la bitácora inmutable de auditoría y sus conteos agregados.
 const Auditoria = require('../models/Auditoria')
 
 const AuditoriaController = {}

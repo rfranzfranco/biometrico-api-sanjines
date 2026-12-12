@@ -1,3 +1,4 @@
+// Controlador de planillas mensuales oficiales DDE Oruro (21 columnas, SIE 81230110) con exportación Excel y PDF.
 const fs = require('node:fs')
 const path = require('node:path')
 const ExcelJS = require('exceljs')

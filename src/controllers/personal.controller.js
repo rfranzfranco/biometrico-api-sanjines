@@ -1,3 +1,4 @@
+// Controlador CRUD de nómina de personal con carga horaria nula en administrativos y baja lógica en cascada.
 const Personal = require('../models/Personal')
 const Cargo = require('../models/Cargo')
 const Auditoria = require('../models/Auditoria')

@@ -1,3 +1,4 @@
+// Modelo de autenticación: hidrata rol y ficha personal y formatea la respuesta pública sin datos sensibles.
 const db = require('../config/db')
 
 const Auth = {}
@@ -10,6 +11,8 @@ const BASE_USER_SELECT = `
     u.nombre_usuario,
     u.contrasena,
     u.estado,
+    u.debe_cambiar_contrasena,
+    DATE_FORMAT(u.fecha_cambio_contrasena, '%Y-%m-%d %H:%i:%s') AS fecha_cambio_contrasena,
     DATE_FORMAT(u.ultimo_acceso, '%Y-%m-%d %H:%i:%s') AS ultimo_acceso,
     r.nombre_rol,
     r.descripcion AS rol_descripcion,
@@ -66,6 +69,16 @@ Auth.actualizarCelularPersonal = async (idPersonal, celular) => {
   return result.affectedRows
 }
 
+Auth.actualizarContrasenaDefinitiva = async (idUsuario, contrasenaHash) => {
+  const [result] = await db.query(
+    `UPDATE t_usuario
+     SET contrasena = ?, debe_cambiar_contrasena = 0, fecha_cambio_contrasena = NOW()
+     WHERE id_usuario = ?`,
+    [contrasenaHash, idUsuario],
+  )
+  return result.affectedRows > 0
+}
+
 Auth.formatearUsuarioRespuesta = (row) => {
   if (!row) return null
 
@@ -78,6 +91,8 @@ Auth.formatearUsuarioRespuesta = (row) => {
     id_rol: Number(row.id_rol),
     nombre_usuario: row.nombre_usuario,
     estado: row.estado,
+    debe_cambiar_contrasena: Boolean(row.debe_cambiar_contrasena),
+    fecha_cambio_contrasena: row.fecha_cambio_contrasena || null,
     ultimo_acceso: row.ultimo_acceso || 'Sin registro previo',
     nombres: row.nombres,
     apellidos,

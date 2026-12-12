@@ -35,7 +35,7 @@ test('Fase 1: POST /api/auth/login rechaza credenciales vacias (400) e incorrect
   const resWrong = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'admin', password: 'clave_incorrecta' }),
+    body: JSON.stringify({ username: 'admin@sanjines1.edu.bo', password: 'clave_incorrecta' }),
   })
   const bodyWrong = await resWrong.json()
   assert.equal(resWrong.status, 401)
@@ -46,14 +46,15 @@ test('Fase 1: POST /api/auth/login autentica a admin y docente con JWT sin expon
   const resAdmin = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'admin', password: 'admin123' }),
+    body: JSON.stringify({ username: 'admin@sanjines1.edu.bo', password: 'admin123' }),
   })
   const bodyAdmin = await resAdmin.json()
 
   assert.equal(resAdmin.status, 200)
   assert.equal(bodyAdmin.ok, true)
   assert.ok(bodyAdmin.token)
-  assert.equal(bodyAdmin.usuario.nombre_usuario, 'admin')
+  assert.equal(bodyAdmin.usuario.nombre_usuario, 'admin@sanjines1.edu.bo')
+  assert.equal(bodyAdmin.usuario.debe_cambiar_contrasena, false)
   assert.equal(bodyAdmin.usuario.rol.nombre_rol, 'Administrador')
   assert.equal(bodyAdmin.usuario.personal.nivel, 'Primario')
   assert.equal('contrasena' in bodyAdmin.usuario, false)
@@ -65,7 +66,7 @@ test('Fase 1: POST /api/auth/login autentica a admin y docente con JWT sin expon
   const resDoc = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'docente', password: 'admin123' }),
+    body: JSON.stringify({ username: 'docente@sanjines1.edu.bo', password: 'admin123' }),
   })
   const bodyDoc = await resDoc.json()
   assert.equal(resDoc.status, 200)
@@ -82,7 +83,7 @@ test('Fase 1: GET /api/auth/me exige token (401) y retorna sesion hidratada con 
   })
   const body = await resOk.json()
   assert.equal(resOk.status, 200)
-  assert.equal(body.usuario.nombre_usuario, 'admin')
+  assert.equal(body.usuario.nombre_usuario, 'admin@sanjines1.edu.bo')
   assert.equal(body.usuario.personal.cargo.nombre_cargo, 'Regente')
 })
 

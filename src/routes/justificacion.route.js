@@ -2,7 +2,7 @@ const express = require('express')
 const router = express.Router()
 const JustificacionController = require('../controllers/justificacion.controller')
 const { verificarToken, requerirRoles } = require('../middlewares/auth.middleware')
-const { uploadJustificacion } = require('../middlewares/upload.middleware')
+const { subirArchivoJustificacion } = require('../middlewares/upload.middleware')
 
 router.get('/', verificarToken, JustificacionController.getAll)
 router.get('/:id', verificarToken, JustificacionController.getById)
@@ -12,7 +12,7 @@ router.post(
   '/',
   verificarToken,
   requerirRoles('Administrador', 'Secretaria', 'Directora', 'Docente'),
-  uploadJustificacion.single('archivo'),
+  subirArchivoJustificacion,
   JustificacionController.create,
 )
 
