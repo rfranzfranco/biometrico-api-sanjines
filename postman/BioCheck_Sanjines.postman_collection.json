@@ -163,7 +163,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"admin123\"\n}"
+              "raw": "{\n  \"username\": \"admin@sanjines1.edu.bo\",\n  \"password\": \"admin123\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/auth/login",
@@ -203,7 +203,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"clave_mala\"\n}"
+              "raw": "{\n  \"username\": \"admin@sanjines1.edu.bo\",\n  \"password\": \"clave_mala\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/auth/login",
@@ -1010,7 +1010,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"id_personal\": 3,\n  \"id_rol\": 4,\n  \"nombre_usuario\": \"rosmery.flores\",\n  \"clave\": \"ClavePrueba123\",\n  \"estado\": \"Activo\"\n}"
+              "raw": "{\n  \"id_personal\": 3,\n  \"id_rol\": 4,\n  \"nombre_usuario\": \"rosmery.flores@sanjines1.edu.bo\",\n  \"clave\": \"ClavePrueba123\",\n  \"estado\": \"Activo\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/usuarios",
@@ -1059,7 +1059,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"id_personal\": 1,\n  \"id_rol\": 1,\n  \"nombre_usuario\": \"duplicado_dir\",\n  \"clave\": \"ClavePrueba123\"\n}"
+              "raw": "{\n  \"id_personal\": 1,\n  \"id_rol\": 1,\n  \"nombre_usuario\": \"duplicado.dir@sanjines1.edu.bo\",\n  \"clave\": \"ClavePrueba123\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/usuarios",
@@ -2539,7 +2539,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"directora\",\n  \"password\": \"admin123\"\n}"
+              "raw": "{\n  \"username\": \"directora@sanjines1.edu.bo\",\n  \"password\": \"admin123\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/auth/login",

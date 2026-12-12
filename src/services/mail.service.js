@@ -79,8 +79,8 @@ async function enviarCredencialesCuenta({
 
   const esReset = tipo === 'restablecimiento'
   const subject = esReset
-    ? 'BioCheck Sanjinés — Contraseña temporal restablecida'
-    : 'BioCheck Sanjinés — Credenciales de acceso institucional'
+    ? 'BioCheck Sanjinés: Contraseña temporal restablecida'
+    : 'BioCheck Sanjinés: Credenciales de acceso institucional'
   const titulo = esReset
     ? 'Restablecimiento de contraseña'
     : 'Bienvenido(a) a BioCheck Sanjinés'
@@ -122,7 +122,7 @@ async function enviarCredencialesCuenta({
   `.trim()
 
   const text = [
-    `U.E. José Ignacio de Sanjinés 1 (SIE 81230110) — ${titulo}`,
+    `U.E. José Ignacio de Sanjinés 1 (SIE 81230110): ${titulo}`,
     `Estimado(a) ${nombreFuncionario},`,
     intro,
     `Correo de acceso: ${correo}`,
