@@ -1,28 +1,13 @@
 const db = require('../config/db')
+const { formatearHoraCorta, obtenerIniciales } = require('../utils/commonUtils')
 
 const Horario = {}
 
 const DIAS_BASE_SEMANA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes']
 
-function formatearHoraCorta(valorTime) {
-  if (!valorTime) return '08:00'
-  const str = String(valorTime).trim()
-  const partes = str.split(':')
-  if (partes.length >= 2) {
-    return `${partes[0].padStart(2, '0')}:${partes[1].padStart(2, '0')}`
-  }
-  return str
-}
-
 function formatearHoraSql(valorTime) {
-  const corta = formatearHoraCorta(valorTime)
+  const corta = formatearHoraCorta(valorTime, '08:00')
   return `${corta}:00`
-}
-
-function obtenerIniciales(nombres, apellidoPaterno) {
-  const n = String(nombres || '').trim().charAt(0).toUpperCase()
-  const a = String(apellidoPaterno || '').trim().charAt(0).toUpperCase()
-  return `${n}${a}` || 'P'
 }
 
 /**
@@ -152,7 +137,7 @@ Horario.getNomina = async ({ gestion = 2026, q = '', estado = 'Todos' } = {}) =>
     return {
       id_personal: Number(row.id_personal),
       nombreCompleto,
-      iniciales: obtenerIniciales(row.nombres, row.apellido_paterno),
+      iniciales: obtenerIniciales(row.nombres, row.apellido_paterno, 'P'),
       cargo: row.nombre_cargo,
       tipo: row.tipo_personal === 'Administrativo' ? 'Administrativo' : 'Docente',
       ci: row.ci,
@@ -237,8 +222,8 @@ Horario.getProgramacionPorPersonal = async (idPersonal, gestion = 2026) => {
       return {
         diaSemana: dia,
         esLaboral: true,
-        horaEntrada: formatearHoraCorta(asig.hora_entrada),
-        horaSalida: formatearHoraCorta(asig.hora_salida),
+        horaEntrada: formatearHoraCorta(asig.hora_entrada, '08:00'),
+        horaSalida: formatearHoraCorta(asig.hora_salida, '08:00'),
         idTurno: Number(asig.id_turno),
         nombreTurno: asig.nombre_turno,
         toleranciaMinutos: Number(asig.tolerancia_minutos),

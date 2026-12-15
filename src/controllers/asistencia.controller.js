@@ -1,17 +1,70 @@
-// Controlador de asistencias biométricas: cálculo normativo de tolerancia, monitoreo consolidado y resumen de Inicio.
+// Controlador de asistencias biométricas: cálculo normativo de tolerancia, días excepcionales, monitoreo consolidado y resumen de Inicio.
+const crypto = require('node:crypto')
 const Asistencia = require('../models/Asistencia')
+const DiaExcepcional = require('../models/DiaExcepcional')
 const Personal = require('../models/Personal')
+const Usuario = require('../models/Usuario')
 const Turno = require('../models/Turno')
 const Reporte = require('../models/Reporte')
 const Auditoria = require('../models/Auditoria')
+const otpContingencia = require('../services/otpContingencia.service')
+const mailService = require('../services/mail.service')
 const { AppError } = require('../middlewares/error.middleware')
+const {
+  parsePositiveInt,
+  obtenerFechaHoyBolivia,
+  validarFechaISO,
+} = require('../utils/commonUtils')
 
 const AsistenciaController = {}
 
-const REGEX_FECHA = /^(\d{4})-(\d{2})-(\d{2})$/
 const REGEX_HORA = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/
 const DIAS_SEMANA = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
 const DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
+const ALFABETO_CODIGO_VIRTUAL = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const MAX_INTENTOS_CODIGO_VIRTUAL = 5
+const VENTANA_INTENTOS_VIRTUAL_MS = 60 * 1000
+const intentosFallidosVirtual = new Map()
+
+function generarCodigoAccesoVirtual(longitud = 6) {
+  let codigo = ''
+  for (let i = 0; i < longitud; i += 1) {
+    codigo += ALFABETO_CODIGO_VIRTUAL[crypto.randomInt(0, ALFABETO_CODIGO_VIRTUAL.length)]
+  }
+  return codigo
+}
+
+function compararCodigoSeguro(valorA, valorB) {
+  const hashA = crypto.createHash('sha256').update(String(valorA || '')).digest()
+  const hashB = crypto.createHash('sha256').update(String(valorB || '')).digest()
+  return crypto.timingSafeEqual(hashA, hashB)
+}
+
+function verificarLimiteVirtual(clave) {
+  const ahora = Date.now()
+  const reg = intentosFallidosVirtual.get(clave)
+  if (!reg) return
+  if (ahora - reg.inicio > VENTANA_INTENTOS_VIRTUAL_MS) {
+    intentosFallidosVirtual.delete(clave)
+    return
+  }
+  if (reg.conteo >= MAX_INTENTOS_CODIGO_VIRTUAL) {
+    throw new AppError(
+      'Demasiados intentos con código de jornada virtual incorrecto. Espere 1 minuto.',
+      429,
+    )
+  }
+}
+
+function registrarFalloVirtual(clave) {
+  const ahora = Date.now()
+  const reg = intentosFallidosVirtual.get(clave)
+  if (!reg || ahora - reg.inicio > VENTANA_INTENTOS_VIRTUAL_MS) {
+    intentosFallidosVirtual.set(clave, { conteo: 1, inicio: ahora })
+  } else {
+    reg.conteo += 1
+  }
+}
 
 function obtenerUltimosDiasHabiles(fechaRefISO, cantidad = 5) {
   const [y, m, d] = fechaRefISO.split('-').map(Number)
@@ -36,26 +89,7 @@ function obtenerUltimosDiasHabiles(fechaRefISO, cantidad = 5) {
   return resultado
 }
 
-function parsePositiveInt(val) {
-  const n = Number(val)
-  return Number.isInteger(n) && n > 0 ? n : null
-}
-
-/**
- * Obtiene la fecha actual en zona horaria America/La_Paz (UTC-4) sin corrimiento UTC.
- */
-function obtenerFechaHoyBolivia() {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/La_Paz',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date())
-}
-
-/**
- * Obtiene la hora actual en zona horaria America/La_Paz (HH:MM:SS).
- */
+// Obtiene la hora actual en zona horaria America/La_Paz (HH:MM:SS).
 function obtenerHoraAhoraBolivia() {
   const raw = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'America/La_Paz',
@@ -65,25 +99,6 @@ function obtenerHoraAhoraBolivia() {
     hour12: false,
   }).format(new Date())
   return raw.startsWith('24:') ? `00${raw.slice(2)}` : raw
-}
-
-function validarFechaISO(fechaStr, campo = 'fecha') {
-  const m = REGEX_FECHA.exec(String(fechaStr || '').trim())
-  if (!m) {
-    throw new AppError(`Formato inválido en "${campo}". Use YYYY-MM-DD (ej. 2026-03-02).`, 400)
-  }
-  const year = Number(m[1])
-  const month = Number(m[2])
-  const day = Number(m[3])
-  const probe = new Date(Date.UTC(year, month - 1, day, 12, 0, 0))
-  if (
-    probe.getUTCFullYear() !== year ||
-    probe.getUTCMonth() !== month - 1 ||
-    probe.getUTCDate() !== day
-  ) {
-    throw new AppError(`La fecha "${fechaStr}" no existe en el calendario.`, 400)
-  }
-  return `${m[1]}-${m[2]}-${m[3]}`
 }
 
 function normalizarHoraSql(horaStr) {
@@ -376,7 +391,14 @@ AsistenciaController.getResumenInicio = async (req, res, next) => {
     const diaSemana = obtenerNombreDiaSemana(fecha)
     const esFinDeSemana = diaSemana === 'Sábado' || diaSemana === 'Domingo'
 
-    const turnos = await Turno.getAll()
+    const [turnos, diaExHoy] = await Promise.all([
+      Turno.getAll(),
+      DiaExcepcional.getActivaPorFecha(fecha),
+    ])
+    const esDiaExento = Boolean(diaExHoy && diaExHoy.es_exento)
+    const diaExcepcionalHoy = DiaExcepcional.serializarPublico(diaExHoy, {
+      incluirCodigo: req.user.nombre_rol !== 'Docente',
+    })
     const turnoManana =
       turnos.find((t) => String(t.nombre_turno || '').toLowerCase().includes('mañ')) ||
       turnos[0] || {
@@ -415,6 +437,8 @@ AsistenciaController.getResumenInicio = async (req, res, next) => {
         estadoHoy = 'En Licencia'
       } else if (entradaHoy) {
         estadoHoy = entradaHoy.estado_asistencia
+      } else if (esDiaExento) {
+        estadoHoy = diaExHoy.etiqueta_tipo
       } else if (horarioHoy) {
         estadoHoy = 'Pendiente'
       }
@@ -429,7 +453,8 @@ AsistenciaController.getResumenInicio = async (req, res, next) => {
           modo: 'docente',
           fecha,
           diaSemana,
-          esDiaHabil: !esFinDeSemana && Boolean(horarioHoy),
+          esDiaHabil: !esFinDeSemana && !esDiaExento && Boolean(horarioHoy),
+          diaExcepcionalHoy,
           turno,
           miHorarioHoy: horarioHoy
             ? {
@@ -447,12 +472,14 @@ AsistenciaController.getResumenInicio = async (req, res, next) => {
                   hora: entradaHoy.horaFormateada,
                   estado: entradaHoy.estado_asistencia,
                   minutosAtraso: entradaHoy.minutos_atraso,
+                  observaciones: entradaHoy.observaciones || '',
                 }
               : null,
             salida: salidaHoy
               ? {
                   hora: salidaHoy.horaFormateada,
                   estado: salidaHoy.estado_asistencia,
+                  observaciones: salidaHoy.observaciones || '',
                 }
               : null,
             licenciaHoy: licenciaHoyPropia,
@@ -484,6 +511,7 @@ AsistenciaController.getResumenInicio = async (req, res, next) => {
             tipo_marca: m.tipo_marca,
             estado_asistencia: m.estado_asistencia,
             minutos_atraso: m.minutos_atraso,
+            observaciones: m.observaciones || '',
           })),
         },
       })
@@ -491,6 +519,7 @@ AsistenciaController.getResumenInicio = async (req, res, next) => {
 
     // Vista institucional consolidada (Administrador, Directora, Secretaria)
     const ultimosDias = obtenerUltimosDiasHabiles(fecha, 5)
+    const idPersonalPropio = parsePositiveInt(req.user?.id_personal)
     const [
       programados,
       marcacionesHoy,
@@ -498,6 +527,7 @@ AsistenciaController.getResumenInicio = async (req, res, next) => {
       resumenJust,
       plantel,
       serieUltimosDias,
+      horarioPropioHoy,
     ] = await Promise.all([
       Asistencia.getProgramadosDia(diaSemana, gestion),
       Asistencia.getAll({ fecha, limit: 1000 }),
@@ -505,6 +535,9 @@ AsistenciaController.getResumenInicio = async (req, res, next) => {
       Asistencia.getResumenJustificaciones(gestion, mes),
       Asistencia.getResumenPlantel(gestion),
       Asistencia.getSerieUltimosDiasHabiles(ultimosDias, gestion),
+      idPersonalPropio
+        ? Asistencia.getHorarioDiaPersonal(idPersonalPropio, diaSemana, gestion)
+        : Promise.resolve(null),
     ])
 
     const entradasHoy = marcacionesHoy.filter((m) => m.tipo_marca === 'Entrada')
@@ -543,22 +576,31 @@ AsistenciaController.getResumenInicio = async (req, res, next) => {
       (idP) => programadosIds.has(idP) && !asistieronIds.has(idP),
     ).length
 
-    const pendientesPorMarcar = programados.filter(
-      (p) =>
-        !asistieronIds.has(p.id_personal) &&
-        !licenciasHoyIds.has(p.id_personal) &&
-        p.estado_laboral !== 'Licencia',
-    )
+    const pendientesPorMarcar = esDiaExento
+      ? []
+      : programados.filter(
+          (p) =>
+            !asistieronIds.has(p.id_personal) &&
+            !licenciasHoyIds.has(p.id_personal) &&
+            p.estado_laboral !== 'Licencia',
+        )
 
-    const programadosHoy = programados.length
+    const programadosHoy = esDiaExento ? 0 : programados.length
     const asistieronHoy = puntualesHoy + atrasosHoy
     const enLicenciaHoy = licenciasHoyIds.size
     const faltanMarcarHoy = pendientesPorMarcar.length
-    const esperadosEfectivos = Math.max(0, programadosHoy - licenciasProgramadosHoy)
+    const esperadosEfectivos = esDiaExento ? 0 : Math.max(0, programadosHoy - licenciasProgramadosHoy)
     const porcentajeAsistencia =
       esperadosEfectivos > 0
         ? Math.min(100, Math.round((asistieronHoy / esperadosEfectivos) * 100))
         : 0
+
+    const entradaPropia = idPersonalPropio
+      ? entradasHoy.find((m) => m.id_personal === idPersonalPropio) || null
+      : null
+    const salidaPropia = idPersonalPropio
+      ? salidasHoy.find((m) => m.id_personal === idPersonalPropio) || null
+      : null
 
     return res.status(200).json({
       ok: true,
@@ -566,7 +608,40 @@ AsistenciaController.getResumenInicio = async (req, res, next) => {
         modo: 'institucional',
         fecha,
         diaSemana,
-        esDiaHabil: !esFinDeSemana && programadosHoy > 0,
+        esDiaHabil: !esFinDeSemana && !esDiaExento && programados.length > 0,
+        diaExcepcionalHoy,
+        miHorarioHoy: horarioPropioHoy
+          ? {
+              esLaboral: true,
+              horaEntrada: horarioPropioHoy.hora_entrada,
+              horaSalida: horarioPropioHoy.hora_salida,
+              nombreTurno: horarioPropioHoy.nombre_turno,
+              toleranciaMinutos: horarioPropioHoy.tolerancia_minutos,
+            }
+          : { esLaboral: false },
+        miJornadaHoy: {
+          estadoHoy: entradaPropia
+            ? entradaPropia.estado_asistencia
+            : esDiaExento
+              ? diaExHoy.etiqueta_tipo
+              : horarioPropioHoy
+                ? 'Pendiente'
+                : 'Sin programación hoy',
+          entrada: entradaPropia
+            ? {
+                hora: entradaPropia.horaFormateada,
+                estado: entradaPropia.estado_asistencia,
+                minutosAtraso: entradaPropia.minutos_atraso,
+              }
+            : null,
+          salida: salidaPropia
+            ? {
+                hora: salidaPropia.horaFormateada,
+                estado: salidaPropia.estado_asistencia,
+              }
+            : null,
+          licenciaHoy: null,
+        },
         turno,
         resumenHoy: {
           programadosHoy,
@@ -603,12 +678,169 @@ AsistenciaController.getResumenInicio = async (req, res, next) => {
             tipo_marca: m.tipo_marca,
             estado_asistencia: m.estado_asistencia,
             minutos_atraso: m.minutos_atraso,
+            observaciones: m.observaciones || '',
           })),
         },
       },
     })
   } catch (err) {
     return next(err)
+  }
+}
+
+async function ejecutarRegistroAsistencia({
+  req,
+  idPersonal,
+  fechaRaw,
+  horaRaw,
+  obsExtra = '',
+  sufijoAuditoria = '',
+  detalleMetodo = '',
+  severidadForzada = null,
+}) {
+  const fechaISO = fechaRaw ? validarFechaISO(fechaRaw, 'fecha') : obtenerFechaHoyBolivia()
+  const horaSql = horaRaw ? normalizarHoraSql(horaRaw) : obtenerHoraAhoraBolivia()
+  const gestion = Number(fechaISO.slice(0, 4))
+  const diaSemana = obtenerNombreDiaSemana(fechaISO)
+
+  const funcionario = await Personal.getById(idPersonal)
+  if (!funcionario) {
+    throw new AppError('El funcionario seleccionado no existe en la nómina escolar.', 404)
+  }
+  const nombreFuncionario = [
+    funcionario.nombres,
+    funcionario.apellido_paterno,
+    funcionario.apellido_materno,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .trim()
+  const funcionarioDetalle = {
+    ...funcionario,
+    nombreCompleto: nombreFuncionario,
+    nombreCargo: funcionario.nombre_cargo || 'Personal',
+  }
+
+  if (funcionario.estado_laboral === 'Baja Lógica') {
+    return {
+      statusCode: 400,
+      body: {
+        ok: false,
+        esRechazado: true,
+        tipoMarca: 'Baja Lógica',
+        motivoRechazo:
+          'El funcionario se encuentra en estado de Baja Lógica y no puede registrar marcaciones.',
+        error:
+          'El funcionario se encuentra en estado de Baja Lógica y no puede registrar marcaciones.',
+        funcionario: funcionarioDetalle,
+      },
+    }
+  }
+
+  const [horarioDia, marcasDia] = await Promise.all([
+    Asistencia.getHorarioDiaPersonal(idPersonal, diaSemana, gestion),
+    Asistencia.getMarcasDiaPersonal(idPersonal, fechaISO),
+  ])
+
+  const evaluacion = evaluarReglasVentana({
+    horarioDia,
+    diaSemana,
+    marcasDia,
+    horaSql,
+  })
+
+  if (!evaluacion.esValido) {
+    return {
+      statusCode: evaluacion.statusCode,
+      body: {
+        ok: false,
+        esRechazado: true,
+        tipoMarca: evaluacion.tipoMarca,
+        motivoRechazo: evaluacion.motivoRechazo,
+        error: evaluacion.motivoRechazo,
+        fecha: fechaISO,
+        hora_evaluada: horaSql,
+        funcionario: funcionarioDetalle,
+      },
+    }
+  }
+
+  const { tipoMarca } = evaluacion
+  const minMarcado = horaAMinutos(horaSql)
+  let estadoAsistencia = 'Puntual'
+  let minutosAtraso = 0
+  let observaciones = ''
+
+  if (tipoMarca === 'Entrada') {
+    const minEntradaOficial = horaAMinutos(horarioDia.hora_entrada)
+    const tolerancia = Number(horarioDia.tolerancia_minutos ?? 5)
+    const limiteTolerancia = minEntradaOficial + tolerancia
+
+    if (minMarcado <= minEntradaOficial) {
+      estadoAsistencia = 'Puntual'
+      minutosAtraso = 0
+      observaciones = `Ingreso puntual reglamentario (${horarioDia.hora_entrada})`
+    } else if (minMarcado <= limiteTolerancia) {
+      const diffMin = minMarcado - minEntradaOficial
+      estadoAsistencia = 'Puntual'
+      minutosAtraso = 0
+      observaciones = `Ingreso puntual dentro de tolerancia (+${diffMin} min, límite: ${tolerancia} min)`
+    } else {
+      estadoAsistencia = 'Atraso'
+      minutosAtraso = minMarcado - limiteTolerancia
+      observaciones = `Atraso de ${minutosAtraso} min (contado tras ${tolerancia} min de tolerancia reglamentaria)`
+    }
+  } else {
+    estadoAsistencia = 'Puntual'
+    minutosAtraso = 0
+    const minSalidaOficial = horaAMinutos(horarioDia.hora_salida)
+    if (minMarcado < minSalidaOficial) {
+      const minAntes = minSalidaOficial - minMarcado
+      observaciones = `Salida antes de hora oficial (${horarioDia.hora_salida}, ${minAntes} min antes)`
+    } else {
+      observaciones = `Salida regular de jornada escolar (${horarioDia.hora_salida})`
+    }
+  }
+
+  const extraLimpio = String(obsExtra || '').trim()
+  if (extraLimpio) {
+    observaciones = `${observaciones} | ${extraLimpio}`
+  }
+
+  const asistencia = await Asistencia.create({
+    id_personal: idPersonal,
+    id_horario: horarioDia.id_horario,
+    fecha: fechaISO,
+    hora_marcada: horaSql,
+    tipo_marca: tipoMarca,
+    minutos_atraso: minutosAtraso,
+    estado_asistencia: estadoAsistencia,
+    observaciones,
+  })
+
+  const accionBase = tipoMarca === 'Entrada' ? 'MARK_IN' : 'MARK_OUT'
+  const detalleMetodoFinal =
+    detalleMetodo || (sufijoAuditoria === '_OTP' ? ' por contingencia OTP sin lector' : '')
+
+  await Auditoria.registrarEvento({
+    id_usuario: req.user.id_usuario,
+    modulo: 'Asistencia Biométrica',
+    accion: `${accionBase}${sufijoAuditoria}`,
+    descripcion: `Marcación de ${tipoMarca}${detalleMetodoFinal} (${estadoAsistencia}, ${minutosAtraso} min atraso) registrada para ${nombreFuncionario} (ID Personal: ${idPersonal}) el ${fechaISO} a las ${asistencia.horaFormateada}.`,
+    ip_origen: Auditoria.obtenerIpCliente(req),
+    nivel_severidad: severidadForzada || (estadoAsistencia === 'Atraso' ? 'Advertencia' : 'Info'),
+  })
+
+  return {
+    statusCode: 201,
+    body: {
+      ok: true,
+      esRechazado: false,
+      message: `${tipoMarca} registrada correctamente (${estadoAsistencia}).`,
+      data: asistencia,
+      asistencia,
+      funcionario: funcionarioDetalle,
+    },
   }
 }
 
@@ -619,18 +851,32 @@ AsistenciaController.marcar = async (req, res, next) => {
       throw new AppError('Debe indicar un id_personal válido para registrar la marcación.', 400)
     }
 
-    const fechaRaw = req.body?.fecha ?? req.body?.fechaISO
-    const horaRaw = req.body?.hora ?? req.body?.hora_marcada ?? req.body?.horaStr
+    const resultado = await ejecutarRegistroAsistencia({
+      req,
+      idPersonal,
+      fechaRaw: req.body?.fecha ?? req.body?.fechaISO,
+      horaRaw: req.body?.hora ?? req.body?.hora_marcada ?? req.body?.horaStr,
+      obsExtra: req.body?.observaciones,
+    })
 
-    const fechaISO = fechaRaw ? validarFechaISO(fechaRaw, 'fecha') : obtenerFechaHoyBolivia()
-    const horaSql = horaRaw ? normalizarHoraSql(horaRaw) : obtenerHoraAhoraBolivia()
-    const gestion = Number(fechaISO.slice(0, 4))
-    const diaSemana = obtenerNombreDiaSemana(fechaISO)
+    return res.status(resultado.statusCode).json(resultado.body)
+  } catch (err) {
+    return next(err)
+  }
+}
+
+AsistenciaController.generarCodigoContingencia = async (req, res, next) => {
+  try {
+    const idPersonal = parsePositiveInt(req.user?.id_personal)
+    if (!idPersonal) {
+      throw new AppError('Su cuenta no está vinculada a un registro de personal activo.', 400)
+    }
 
     const funcionario = await Personal.getById(idPersonal)
-    if (!funcionario) {
-      throw new AppError('El funcionario seleccionado no existe en la nómina escolar.', 404)
+    if (!funcionario || funcionario.estado_laboral === 'Baja Lógica') {
+      throw new AppError('El funcionario no se encuentra habilitado para registrar asistencia.', 403)
     }
+
     const nombreFuncionario = [
       funcionario.nombres,
       funcionario.apellido_paterno,
@@ -639,120 +885,371 @@ AsistenciaController.marcar = async (req, res, next) => {
       .filter(Boolean)
       .join(' ')
       .trim()
-    const funcionarioDetalle = {
-      ...funcionario,
-      nombreCompleto: nombreFuncionario,
-      nombreCargo: funcionario.nombre_cargo || 'Personal',
-    }
+    const correo = String(req.user.nombre_usuario || '').trim().toLowerCase()
 
-    if (funcionario.estado_laboral === 'Baja Lógica') {
-      return res.status(400).json({
-        ok: false,
-        esRechazado: true,
-        tipoMarca: 'Baja Lógica',
-        motivoRechazo:
-          'El funcionario se encuentra en estado de Baja Lógica y no puede registrar marcaciones.',
-        error:
-          'El funcionario se encuentra en estado de Baja Lógica y no puede registrar marcaciones.',
-        funcionario: funcionarioDetalle,
-      })
-    }
-
-    const [horarioDia, marcasDia] = await Promise.all([
-      Asistencia.getHorarioDiaPersonal(idPersonal, diaSemana, gestion),
-      Asistencia.getMarcasDiaPersonal(idPersonal, fechaISO),
-    ])
-
-    const evaluacion = evaluarReglasVentana({
-      horarioDia,
-      diaSemana,
-      marcasDia,
-      horaSql,
+    const otp = otpContingencia.generarCodigo({
+      id_personal: idPersonal,
+      id_usuario: req.user.id_usuario,
+      correo,
+      nombre: nombreFuncionario,
     })
 
-    if (!evaluacion.esValido) {
-      return res.status(evaluacion.statusCode).json({
-        ok: false,
-        esRechazado: true,
-        tipoMarca: evaluacion.tipoMarca,
-        motivoRechazo: evaluacion.motivoRechazo,
-        error: evaluacion.motivoRechazo,
-        fecha: fechaISO,
-        hora_evaluada: horaSql,
-        funcionario: funcionarioDetalle,
-      })
-    }
-
-    const { tipoMarca } = evaluacion
-    const minMarcado = horaAMinutos(horaSql)
-    let estadoAsistencia = 'Puntual'
-    let minutosAtraso = 0
-    let observaciones = ''
-
-    if (tipoMarca === 'Entrada') {
-      const minEntradaOficial = horaAMinutos(horarioDia.hora_entrada)
-      const tolerancia = Number(horarioDia.tolerancia_minutos ?? 5)
-      const limiteTolerancia = minEntradaOficial + tolerancia
-
-      if (minMarcado <= minEntradaOficial) {
-        estadoAsistencia = 'Puntual'
-        minutosAtraso = 0
-        observaciones = `Ingreso puntual reglamentario (${horarioDia.hora_entrada})`
-      } else if (minMarcado <= limiteTolerancia) {
-        const diffMin = minMarcado - minEntradaOficial
-        estadoAsistencia = 'Puntual'
-        minutosAtraso = 0
-        observaciones = `Ingreso puntual dentro de tolerancia (+${diffMin} min, límite: ${tolerancia} min)`
-      } else {
-        estadoAsistencia = 'Atraso'
-        minutosAtraso = minMarcado - limiteTolerancia
-        observaciones = `Atraso de ${minutosAtraso} min (contado tras ${tolerancia} min de tolerancia reglamentaria)`
-      }
-    } else {
-      estadoAsistencia = 'Puntual'
-      minutosAtraso = 0
-      const minSalidaOficial = horaAMinutos(horarioDia.hora_salida)
-      if (minMarcado < minSalidaOficial) {
-        const minAntes = minSalidaOficial - minMarcado
-        observaciones = `Salida antes de hora oficial (${horarioDia.hora_salida}, ${minAntes} min antes)`
-      } else {
-        observaciones = `Salida regular de jornada escolar (${horarioDia.hora_salida})`
-      }
-    }
-
-    const obsExtra = String(req.body?.observaciones || '').trim()
-    if (obsExtra) {
-      observaciones = `${observaciones} | ${obsExtra}`
-    }
-
-    const asistencia = await Asistencia.create({
-      id_personal: idPersonal,
-      id_horario: horarioDia.id_horario,
-      fecha: fechaISO,
-      hora_marcada: horaSql,
-      tipo_marca: tipoMarca,
-      minutos_atraso: minutosAtraso,
-      estado_asistencia: estadoAsistencia,
-      observaciones,
+    const envioCorreo = await mailService.enviarCodigoContingencia({
+      destinatario: correo,
+      nombreFuncionario,
+      codigo: otp.codigo,
+      vigenciaMinutos: Math.round(otp.vigenciaSegundos / 60),
     })
 
     await Auditoria.registrarEvento({
       id_usuario: req.user.id_usuario,
       modulo: 'Asistencia Biométrica',
-      accion: tipoMarca === 'Entrada' ? 'MARK_IN' : 'MARK_OUT',
-      descripcion: `Marcación de ${tipoMarca} (${estadoAsistencia}, ${minutosAtraso} min atraso) registrada para ${nombreFuncionario} (ID Personal: ${idPersonal}) el ${fechaISO} a las ${asistencia.horaFormateada}.`,
+      accion: 'OTP_GENERATE',
+      descripcion: `Código de contingencia generado por ${nombreFuncionario} (ID Personal: ${idPersonal}). Envío por correo: ${envioCorreo.enviado ? 'enviado' : envioCorreo.motivo || 'no enviado'}.`,
       ip_origen: Auditoria.obtenerIpCliente(req),
-      nivel_severidad: estadoAsistencia === 'Atraso' ? 'Advertencia' : 'Info',
+      nivel_severidad: 'Info',
     })
 
     return res.status(201).json({
       ok: true,
-      esRechazado: false,
-      message: `${tipoMarca} registrada correctamente (${estadoAsistencia}).`,
-      data: asistencia,
-      asistencia,
-      funcionario: funcionarioDetalle,
+      message: envioCorreo.enviado
+        ? 'Código de contingencia generado y enviado también a su correo.'
+        : 'Código de contingencia generado. Preséntelo en Secretaría o Dirección.',
+      data: {
+        codigo: otp.codigo,
+        expira_en: otp.expiraEnISO,
+        vigencia_segundos: otp.vigenciaSegundos,
+        correo_enviado: envioCorreo.enviado,
+        correo_destino: correo,
+        motivo_correo: envioCorreo.motivo,
+      },
     })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+AsistenciaController.solicitarCodigoContingenciaPorCorreo = async (req, res, next) => {
+  try {
+    const idPersonal = parsePositiveInt(req.body?.id_personal ?? req.body?.idPersonal)
+    if (!idPersonal) {
+      throw new AppError('Debe seleccionar un funcionario válido para enviar el código.', 400)
+    }
+
+    if (!mailService.estaConfigurado()) {
+      throw new AppError(
+        'El servicio de correo SMTP no está configurado. El docente puede generar su código directamente desde su Portal Docente.',
+        503,
+        { code: 'SMTP_NOT_CONFIGURED' },
+      )
+    }
+
+    const [funcionario, cuenta] = await Promise.all([
+      Personal.getById(idPersonal),
+      Usuario.getByPersonalId(idPersonal),
+    ])
+
+    if (!funcionario || funcionario.estado_laboral === 'Baja Lógica') {
+      throw new AppError('El funcionario no existe o se encuentra en Baja Lógica.', 404)
+    }
+
+    if (!cuenta || String(cuenta.estado || '').toLowerCase() !== 'activo') {
+      throw new AppError(
+        'El funcionario no posee una cuenta institucional activa con correo electrónico registrado.',
+        422,
+      )
+    }
+
+    const nombreFuncionario = [
+      funcionario.nombres,
+      funcionario.apellido_paterno,
+      funcionario.apellido_materno,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .trim()
+    const correo = String(cuenta.nombre_usuario || '').trim().toLowerCase()
+
+    const otp = otpContingencia.generarCodigo({
+      id_personal: idPersonal,
+      id_usuario: cuenta.id_usuario,
+      correo,
+      nombre: nombreFuncionario,
+    })
+
+    const envioCorreo = await mailService.enviarCodigoContingencia({
+      destinatario: correo,
+      nombreFuncionario,
+      codigo: otp.codigo,
+      vigenciaMinutos: Math.round(otp.vigenciaSegundos / 60),
+    })
+
+    if (!envioCorreo.enviado) {
+      otpContingencia.consumirCodigo(idPersonal)
+      throw new AppError(
+        'No se pudo entregar el correo de contingencia. Verifique la configuración SMTP o genere el código desde el Portal Docente.',
+        502,
+        { code: 'SMTP_SEND_FAILED' },
+      )
+    }
+
+    await Auditoria.registrarEvento({
+      id_usuario: req.user.id_usuario,
+      modulo: 'Asistencia Biométrica',
+      accion: 'OTP_SEND_EMAIL',
+      descripcion: `Código de contingencia enviado por correo (${correo}) a ${nombreFuncionario} (ID Personal: ${idPersonal}) desde la Terminal de Marcación.`,
+      ip_origen: Auditoria.obtenerIpCliente(req),
+      nivel_severidad: 'Info',
+    })
+
+    return res.status(200).json({
+      ok: true,
+      message: `Código de un solo uso enviado al correo ${correo}.`,
+      data: {
+        id_personal: idPersonal,
+        nombre_funcionario: nombreFuncionario,
+        correo_destino: correo,
+        expira_en: otp.expiraEnISO,
+        vigencia_segundos: otp.vigenciaSegundos,
+      },
+    })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+AsistenciaController.marcarPorContingencia = async (req, res, next) => {
+  try {
+    const claveRateLimit = `${req.user.id_usuario}:${Auditoria.obtenerIpCliente(req)}`
+    const registroOtp = otpContingencia.validarCodigo(req.body?.codigo, claveRateLimit)
+
+    const resultado = await ejecutarRegistroAsistencia({
+      req,
+      idPersonal: registroOtp.id_personal,
+      fechaRaw: req.body?.fecha ?? req.body?.fechaISO,
+      horaRaw: req.body?.hora ?? req.body?.hora_marcada ?? req.body?.horaStr,
+      obsExtra: 'Contingencia OTP sin lector',
+      sufijoAuditoria: '_OTP',
+      severidadForzada: 'Advertencia',
+    })
+
+    const debeConsumir =
+      resultado.statusCode === 201 ||
+      resultado.body?.tipoMarca === 'Entrada Duplicada' ||
+      resultado.body?.tipoMarca === 'Completado'
+
+    if (debeConsumir) {
+      otpContingencia.consumirCodigo(registroOtp.id_personal)
+    }
+
+    return res.status(resultado.statusCode).json(resultado.body)
+  } catch (err) {
+    return next(err)
+  }
+}
+
+AsistenciaController.getDiasExcepcionales = async (req, res, next) => {
+  try {
+    const fecha = req.query.fecha
+      ? validarFechaISO(req.query.fecha, 'fecha')
+      : obtenerFechaHoyBolivia()
+    const incluirCodigo = req.user.nombre_rol !== 'Docente'
+
+    const [activoFecha, recientes] = await Promise.all([
+      DiaExcepcional.getActivaPorFecha(fecha),
+      DiaExcepcional.listarRecientes(12),
+    ])
+
+    return res.status(200).json({
+      ok: true,
+      data: {
+        fecha,
+        activoFecha: DiaExcepcional.serializarPublico(activoFecha, { incluirCodigo }),
+        recientes: recientes.map((item) =>
+          DiaExcepcional.serializarPublico(item, { incluirCodigo }),
+        ),
+      },
+    })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+AsistenciaController.activarDiaExcepcional = async (req, res, next) => {
+  try {
+    const fecha = req.body?.fecha
+      ? validarFechaISO(req.body.fecha, 'fecha')
+      : obtenerFechaHoyBolivia()
+    const tipo = String(req.body?.tipo || 'Virtual').trim()
+    if (!DiaExcepcional.TIPOS_VALIDOS.has(tipo)) {
+      throw new AppError(
+        'Tipo de día excepcional inválido. Use Virtual, Feriado, Actividad o Suspension.',
+        400,
+      )
+    }
+
+    const motivo = String(req.body?.motivo || '').trim()
+    if (motivo.length < 6 || motivo.length > 200) {
+      throw new AppError('El motivo o respaldo debe tener entre 6 y 200 caracteres.', 400)
+    }
+
+    const requiereCodigo = tipo === 'Virtual' && Boolean(req.body?.requiere_codigo)
+    let codigoAcceso = null
+    if (requiereCodigo) {
+      const personalizado = String(req.body?.codigo_acceso || '')
+        .replace(/\s+/g, '')
+        .trim()
+        .toUpperCase()
+      if (personalizado) {
+        if (!/^[A-Z0-9]{6}$/.test(personalizado)) {
+          throw new AppError(
+            'El código de acceso virtual debe tener exactamente 6 caracteres alfanuméricos.',
+            400,
+          )
+        }
+        codigoAcceso = personalizado
+      } else {
+        codigoAcceso = generarCodigoAccesoVirtual(6)
+      }
+    }
+
+    const registro = await DiaExcepcional.activar({
+      fecha,
+      tipo,
+      motivo,
+      codigoAcceso,
+      idUsuarioAutoriza: req.user.id_usuario,
+    })
+
+    const enviarCorreo = req.body?.enviar_correo === true
+    let notificacionCorreo = null
+    if (enviarCorreo) {
+      const destinatarios = await Usuario.listarCorreosActivos()
+      notificacionCorreo = await mailService.enviarAvisoDiaExcepcional({
+        destinatarios,
+        fecha: registro.fecha,
+        tipo: registro.tipo,
+        etiquetaTipo: registro.etiqueta_tipo,
+        motivo: registro.motivo,
+        codigoAcceso: registro.codigo_acceso,
+      })
+    }
+
+    const detalleCodigo = registro.requiere_codigo ? ' con código de acceso grupal' : ''
+    const detalleCorreo = notificacionCorreo
+      ? ` Notificación por correo: ${notificacionCorreo.enviado ? `enviada a ${notificacionCorreo.total_destinatarios} cuenta(s)` : notificacionCorreo.motivo || 'no enviada'}.`
+      : ''
+
+    await Auditoria.registrarEvento({
+      id_usuario: req.user.id_usuario,
+      modulo: 'Asistencia Biométrica',
+      accion: 'EXCEPTIONAL_DAY_SET',
+      descripcion: `${registro.etiqueta_tipo} habilitada para el ${registro.fecha}${detalleCodigo}. Motivo: ${registro.motivo}.${detalleCorreo}`,
+      ip_origen: Auditoria.obtenerIpCliente(req),
+      nivel_severidad: 'Advertencia',
+    })
+
+    return res.status(201).json({
+      ok: true,
+      message: `${registro.etiqueta_tipo} registrada correctamente para el ${registro.fecha}.`,
+      data: registro,
+      notificacion_correo: notificacionCorreo,
+    })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+AsistenciaController.desactivarDiaExcepcional = async (req, res, next) => {
+  try {
+    const fecha = req.body?.fecha
+      ? validarFechaISO(req.body.fecha, 'fecha')
+      : obtenerFechaHoyBolivia()
+
+    const actualizado = await DiaExcepcional.desactivar({
+      fecha,
+      idUsuarioCierre: req.user.id_usuario,
+    })
+    if (!actualizado) {
+      throw new AppError('No existe una jornada excepcional activa para la fecha indicada.', 404)
+    }
+
+    await Auditoria.registrarEvento({
+      id_usuario: req.user.id_usuario,
+      modulo: 'Asistencia Biométrica',
+      accion: 'EXCEPTIONAL_DAY_OFF',
+      descripcion: `${actualizado.etiqueta_tipo} desactivada para el ${actualizado.fecha}. Se restablece el control presencial regular.`,
+      ip_origen: Auditoria.obtenerIpCliente(req),
+      nivel_severidad: 'Advertencia',
+    })
+
+    return res.status(200).json({
+      ok: true,
+      message: `Se desactivó la disposición excepcional del ${actualizado.fecha}.`,
+      data: actualizado,
+    })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+AsistenciaController.marcarVirtual = async (req, res, next) => {
+  try {
+    const idPersonal = parsePositiveInt(req.user?.id_personal)
+    if (!idPersonal) {
+      throw new AppError('Su cuenta no está vinculada a un registro de personal activo.', 400)
+    }
+
+    // En producción la fecha y hora provienen estrictamente del reloj Bolivia del servidor.
+    const permitirTiempoDemo = process.env.NODE_ENV !== 'production'
+    const fechaEval =
+      permitirTiempoDemo && (req.body?.fecha || req.body?.fechaISO)
+        ? validarFechaISO(req.body.fecha ?? req.body.fechaISO, 'fecha')
+        : obtenerFechaHoyBolivia()
+    const horaEval =
+      permitirTiempoDemo ? (req.body?.hora ?? req.body?.hora_marcada ?? req.body?.horaStr ?? null) : null
+
+    const diaEx = await DiaExcepcional.getActivaPorFecha(fechaEval)
+    if (!diaEx) {
+      throw new AppError(
+        'La marcación virtual no está habilitada para esta fecha. En jornadas presenciales debe registrar su asistencia en el lector biométrico.',
+        403,
+      )
+    }
+
+    if (diaEx.tipo !== 'Virtual') {
+      throw new AppError(
+        `La fecha ${fechaEval} está registrada como ${diaEx.etiqueta_tipo} y no requiere marcación virtual.`,
+        403,
+      )
+    }
+
+    if (diaEx.codigo_acceso) {
+      const claveRate = `${req.user.id_usuario}:${fechaEval}`
+      verificarLimiteVirtual(claveRate)
+      const codigoIngresado = String(req.body?.codigo_acceso ?? req.body?.codigo ?? '')
+        .replace(/\s+/g, '')
+        .trim()
+        .toUpperCase()
+      if (!codigoIngresado || !compararCodigoSeguro(codigoIngresado, diaEx.codigo_acceso)) {
+        registrarFalloVirtual(claveRate)
+        throw new AppError('El código de jornada virtual ingresado es incorrecto.', 400)
+      }
+      intentosFallidosVirtual.delete(claveRate)
+    }
+
+    const resultado = await ejecutarRegistroAsistencia({
+      req,
+      idPersonal,
+      fechaRaw: fechaEval,
+      horaRaw: horaEval,
+      obsExtra: `Modalidad Virtual (${diaEx.motivo})`,
+      sufijoAuditoria: '_VIRTUAL',
+      detalleMetodo: ' en modalidad virtual remota',
+      severidadForzada: 'Advertencia',
+    })
+
+    return res.status(resultado.statusCode).json(resultado.body)
   } catch (err) {
     return next(err)
   }

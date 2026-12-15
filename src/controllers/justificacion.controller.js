@@ -7,6 +7,11 @@ const Personal = require('../models/Personal')
 const Auditoria = require('../models/Auditoria')
 const { AppError } = require('../middlewares/error.middleware')
 const {
+  parsePositiveInt,
+  obtenerFechaHoyBolivia,
+  validarFechaISO,
+} = require('../utils/commonUtils')
+const {
   EXTENSION_A_MIME,
   verificarFirmaBinaria,
   eliminarArchivoSeguro,
@@ -14,41 +19,6 @@ const {
 } = require('../middlewares/upload.middleware')
 
 const JustificacionController = {}
-
-const REGEX_FECHA = /^(\d{4})-(\d{2})-(\d{2})$/
-
-function parsePositiveInt(val) {
-  const n = Number(val)
-  return Number.isInteger(n) && n > 0 ? n : null
-}
-
-function obtenerFechaHoyBolivia() {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/La_Paz',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date())
-}
-
-function validarFechaISO(fechaStr, campo) {
-  const m = REGEX_FECHA.exec(String(fechaStr || '').trim())
-  if (!m) {
-    throw new AppError(`Formato inválido en "${campo}". Use YYYY-MM-DD.`, 400)
-  }
-  const y = Number(m[1])
-  const mo = Number(m[2])
-  const d = Number(m[3])
-  const probe = new Date(Date.UTC(y, mo - 1, d, 12, 0, 0))
-  if (
-    probe.getUTCFullYear() !== y ||
-    probe.getUTCMonth() !== mo - 1 ||
-    probe.getUTCDate() !== d
-  ) {
-    throw new AppError(`La fecha "${fechaStr}" no existe en el calendario.`, 400)
-  }
-  return `${m[1]}-${m[2]}-${m[3]}`
-}
 
 function calcularDiasInclusivos(fechaInicio, fechaFin) {
   const [y1, m1, d1] = fechaInicio.split('-').map(Number)

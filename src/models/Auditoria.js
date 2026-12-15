@@ -3,11 +3,8 @@ const db = require('../config/db')
 
 const Auditoria = {}
 
+// Usa req.ip (solo honra X-Forwarded-For cuando Express configura trust proxy) para evitar suplantación de IP.
 Auditoria.obtenerIpCliente = (req) => {
-  const forwarded = req.get?.('x-forwarded-for')
-  if (forwarded) {
-    return String(forwarded).split(',')[0].trim().slice(0, 60)
-  }
   const ip = req.ip || req.socket?.remoteAddress || '127.0.0.1'
   return String(ip).replace(/^::ffff:/, '').slice(0, 60)
 }

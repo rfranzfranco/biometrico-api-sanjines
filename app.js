@@ -14,6 +14,10 @@ const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http:
   .map((origin) => origin.trim())
   .filter(Boolean)
 
+// En desarrollo permite pruebas desde telefono en la misma red local privada (puerto Vite 5173)
+const REGEX_ORIGEN_LAN_DEV =
+  /^http:\/\/(192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}):5173$/
+
 app.disable('x-powered-by')
 
 // Cabeceras basicas de seguridad HTTP
@@ -29,7 +33,9 @@ app.use(
   cors({
     origin(origin, callback) {
       // Permitir herramientas sin cabecera Origin (Postman, curl, pruebas locales)
-      if (!origin || allowedOrigins.includes(origin)) {
+      const esLanDev =
+        process.env.NODE_ENV !== 'production' && origin && REGEX_ORIGEN_LAN_DEV.test(origin)
+      if (!origin || allowedOrigins.includes(origin) || esLanDev) {
         return callback(null, true)
       }
       return callback(new AppError('Origen no autorizado por política CORS.', 403))

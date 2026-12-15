@@ -63,38 +63,8 @@ const uploadJustificacion = multer({
   },
 })
 
-function subirArchivoJustificacion(req, res, next) {
-  uploadJustificacion.single('archivo')(req, res, (err) => {
-    if (!err) return next()
-    if (err.name === 'MulterError') {
-      if (err.code === 'LIMIT_FILE_SIZE') {
-        return next(
-          new AppError(
-            `El archivo adjunto excede el tamaño máximo permitido de ${MAX_UPLOAD_MB} MB.`,
-            413,
-            { code: 'FILE_TOO_LARGE', cause: err },
-          ),
-        )
-      }
-      if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
-        return next(
-          new AppError(
-            'Solo se permite adjuntar un único archivo de respaldo por solicitud.',
-            400,
-            { code: 'INVALID_UPLOAD', cause: err },
-          ),
-        )
-      }
-      return next(
-        new AppError('Error al procesar el archivo adjunto.', 400, {
-          code: 'UPLOAD_ERROR',
-          cause: err,
-        }),
-      )
-    }
-    return next(err)
-  })
-}
+// Los errores MulterError se traducen centralizadamente en error.middleware.js.
+const subirArchivoJustificacion = uploadJustificacion.single('archivo')
 
 /**
  * Valida la firma binaria real (magic bytes) del archivo subido para impedir

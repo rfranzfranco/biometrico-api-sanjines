@@ -114,7 +114,7 @@ test('Fase 7: GET /api/reportes/planilla respeta RBAC y retorna los 21 campos of
   assert.equal(filaDocente.dias_asistidos, 1)
   assert.equal(filaDocente.licencias_autorizadas, 1)
   assert.equal(filaDocente.dias_trabajados, 2)
-  assert.match(filaDocente.observaciones_reporte, /Permiso de prueba/)
+  assert.match(filaDocente.observaciones_reporte, /Permiso Part\. \(1d\)/)
 
   // Fila 20 (Maria Cristina Requena Laime): confirmada en Primario (40112)
   const fila20 = body.data.find((x) => x.id_personal === 20)

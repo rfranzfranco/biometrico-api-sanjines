@@ -3,6 +3,7 @@ const Huella = require('../models/Huella')
 const Personal = require('../models/Personal')
 const Auditoria = require('../models/Auditoria')
 const { AppError } = require('../middlewares/error.middleware')
+const { parsePositiveInt: parseId } = require('../utils/commonUtils')
 
 const HuellaController = {}
 
@@ -17,11 +18,6 @@ const NOMBRES_DEDO = {
   7: 'Medio Izquierdo',
   8: 'Anular Izquierdo',
   9: 'Meñique Izquierdo',
-}
-
-function parseId(val) {
-  const n = Number(val)
-  return Number.isInteger(n) && n > 0 ? n : null
 }
 
 HuellaController.listarPorPersonal = async (req, res, next) => {

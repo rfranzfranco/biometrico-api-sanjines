@@ -225,7 +225,19 @@ test('Fase 6: Dictamen exclusivo de Directora actualiza t_asistencia en transacc
   })
   assert.equal(resAdm.status, 403)
 
-  // 2. Directora aprueba la licencia de 2 dias habiles -> 200 y genera 2 filas 'Justificado' en t_asistencia
+  // Pre-cargar un atraso en FECHA_INI para ejercitar tanto UPDATE masivo como INSERT masivo en el dictamen
+  await db.query(
+    `INSERT INTO t_asistencia
+       (id_personal, id_horario, fecha, hora_marcada, tipo_marca, minutos_atraso, estado_asistencia, observaciones)
+     SELECT 2, ah.id_horario, ?, '08:17:00', 'Entrada', 12, 'Atraso', 'Atraso previo de prueba'
+     FROM t_asignacion_horario ah
+     INNER JOIN t_horario h ON ah.id_horario = h.id_horario
+     WHERE ah.id_personal = 2 AND ah.estado = 'Activo' AND h.dia_semana = 'Lunes' AND h.vigencia_gestion = 2026
+     ORDER BY ah.id_asignacion DESC LIMIT 1`,
+    [FECHA_INI],
+  )
+
+  // 2. Directora aprueba la licencia de 2 dias habiles -> 200 y deja ambas fechas en 'Justificado' (UPDATE + INSERT)
   const resDir = await fetch(`${baseUrl}/api/justificaciones/${idAprobar}/dictamen`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${directoraToken}` },

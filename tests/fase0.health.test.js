@@ -6,6 +6,13 @@ process.env.NODE_ENV = 'test'
 
 const app = require('../app')
 const db = require('../src/config/db')
+const {
+  parsePositiveInt,
+  obtenerFechaHoyBolivia,
+  validarFechaISO,
+  formatearHoraCorta,
+  obtenerIniciales,
+} = require('../src/utils/commonUtils')
 
 let server
 let baseUrl
@@ -60,4 +67,18 @@ test('Fase 0: GET /api/health responde 200 si MySQL esta configurado o 503 contr
     assert.equal(body.ok, false)
     assert.match(body.error, /base de datos/i)
   }
+})
+
+test('Paquete B: commonUtils valida IDs, fechas ISO, hora corta e iniciales', () => {
+  assert.equal(parsePositiveInt('42'), 42)
+  assert.equal(parsePositiveInt('0'), null)
+  assert.equal(parsePositiveInt('-3'), null)
+  assert.equal(parsePositiveInt('abc'), null)
+  assert.match(obtenerFechaHoyBolivia(), /^\d{4}-\d{2}-\d{2}$/)
+  assert.equal(validarFechaISO('2026-04-06'), '2026-04-06')
+  assert.throws(() => validarFechaISO('2026-02-30'), { statusCode: 400 })
+  assert.equal(formatearHoraCorta('8:5:00'), '08:05')
+  assert.equal(formatearHoraCorta('', '08:00'), '08:00')
+  assert.equal(obtenerIniciales('Rosa', 'Flores'), 'RF')
+  assert.equal(obtenerIniciales('', '', 'P'), 'P')
 })

@@ -6,16 +6,12 @@ const Auditoria = require('../models/Auditoria')
 const mailService = require('../services/mail.service')
 const { generarClaveTemporal } = require('../utils/passwordUtils')
 const { AppError } = require('../middlewares/error.middleware')
+const { parsePositiveInt } = require('../utils/commonUtils')
 
 const UsuarioController = {}
 
 const ESTADOS_VALIDOS = new Set(['Activo', 'Suspendido', 'Inactivo'])
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
-
-function parsePositiveInt(val) {
-  const n = Number(val)
-  return Number.isInteger(n) && n > 0 ? n : null
-}
 
 function normalizarCorreo(valor) {
   return String(valor || '')
