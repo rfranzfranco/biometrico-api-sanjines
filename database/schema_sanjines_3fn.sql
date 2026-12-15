@@ -13,6 +13,7 @@ USE `bd_biocheck_web_sanjines`;
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS `t_dia_excepcional`;
 DROP TABLE IF EXISTS `t_auditoria`;
 DROP TABLE IF EXISTS `t_asistencia`;
 DROP TABLE IF EXISTS `t_justificacion`;
@@ -275,4 +276,29 @@ CREATE TABLE `t_auditoria` (
   KEY `idx_auditoria_fecha_modulo` (`fecha_hora`, `modulo`),
   CONSTRAINT `chk_auditoria_severidad` CHECK (`nivel_severidad` IN ('Info', 'Advertencia', 'Crítico')),
   CONSTRAINT `fk_auditoria_usuario` FOREIGN KEY (`id_usuario`) REFERENCES `t_usuario` (`id_usuario`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+
+-- -----------------------------------------------------------------------------
+-- 14. Dias excepcionales (jornada virtual, feriados, actividades y suspensiones)
+-- -----------------------------------------------------------------------------
+CREATE TABLE `t_dia_excepcional` (
+  `id_dia_excepcional` int NOT NULL AUTO_INCREMENT,
+  `fecha` date NOT NULL,
+  `tipo` varchar(20) NOT NULL,
+  `motivo` varchar(200) NOT NULL,
+  `codigo_acceso` varchar(12) DEFAULT NULL,
+  `estado` varchar(15) NOT NULL DEFAULT 'Activa',
+  `id_usuario_autoriza` int NOT NULL,
+  `fecha_autorizacion` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `id_usuario_cierre` int DEFAULT NULL,
+  `fecha_cierre` datetime DEFAULT NULL,
+  PRIMARY KEY (`id_dia_excepcional`),
+  UNIQUE KEY `uq_dia_excepcional_fecha` (`fecha`),
+  KEY `idx_dia_excepcional_estado_fecha` (`estado`, `fecha`),
+  KEY `fk_dia_excepcional_autoriza` (`id_usuario_autoriza`),
+  KEY `fk_dia_excepcional_cierre` (`id_usuario_cierre`),
+  CONSTRAINT `chk_dia_excepcional_tipo` CHECK (`tipo` IN ('Virtual', 'Feriado', 'Actividad', 'Suspension')),
+  CONSTRAINT `chk_dia_excepcional_estado` CHECK (`estado` IN ('Activa', 'Desactivada')),
+  CONSTRAINT `fk_dia_excepcional_autoriza` FOREIGN KEY (`id_usuario_autoriza`) REFERENCES `t_usuario` (`id_usuario`),
+  CONSTRAINT `fk_dia_excepcional_cierre` FOREIGN KEY (`id_usuario_cierre`) REFERENCES `t_usuario` (`id_usuario`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;

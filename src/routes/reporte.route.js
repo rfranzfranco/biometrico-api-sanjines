@@ -31,4 +31,11 @@ router.get(
   ReporteController.getExtracto,
 )
 
+router.get(
+  '/semanal',
+  verificarToken,
+  requerirRoles('Administrador', 'Directora', 'Secretaria', 'Docente'),
+  ReporteController.getSemanal,
+)
+
 module.exports = router

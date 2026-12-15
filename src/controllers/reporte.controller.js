@@ -7,7 +7,7 @@ const Reporte = require('../models/Reporte')
 const Personal = require('../models/Personal')
 const Auditoria = require('../models/Auditoria')
 const { AppError } = require('../middlewares/error.middleware')
-const { parsePositiveInt } = require('../utils/commonUtils')
+const { parsePositiveInt, validarFechaISO } = require('../utils/commonUtils')
 
 const ReporteController = {}
 
@@ -327,6 +327,7 @@ ReporteController.exportarPlanillaExcel = async (req, res, next) => {
         cell.alignment = {
           horizontal: leftCols.has(c) ? 'left' : 'center',
           vertical: 'middle',
+          shrinkToFit: c === 21,
         }
       }
     }
@@ -486,15 +487,22 @@ ReporteController.exportarPlanillaPdf = async (req, res, next) => {
       if (lineBreak) {
         const textH = doc.heightOfString(str, { width: textW, align })
         const textY = yMm * MM + Math.max(0.5, (hMm * MM - textH) / 2)
+        doc.save()
+        doc.rect(xMm * MM, yMm * MM, wMm * MM, hMm * MM).clip()
         doc.text(str, textX, textY, { width: textW, height: hMm * MM, align })
+        doc.restore()
       } else {
         const textY = yMm * MM + Math.max(0.5, (hMm * MM - size) / 2 - 0.3)
+        doc.save()
+        doc.rect(xMm * MM, yMm * MM, wMm * MM, hMm * MM).clip()
         doc.text(str, textX, textY, {
           width: textW,
+          height: hMm * MM,
           lineBreak: false,
           ellipsis: true,
           align,
         })
+        doc.restore()
       }
     }
 
@@ -827,6 +835,43 @@ ReporteController.getExtracto = async (req, res, next) => {
         porcentaje: extracto.porcentaje,
       },
       data: extracto.registros,
+    })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+ReporteController.getSemanal = async (req, res, next) => {
+  try {
+    const fecha = req.query.fecha
+      ? validarFechaISO(req.query.fecha, 'fecha')
+      : Reporte.obtenerFechaHoyBolivia()
+    const tipo = parseTipo(req.query.tipo)
+    const idPersonal =
+      req.user.nombre_rol === 'Docente' ? Number(req.user.id_personal) : null
+
+    const semanal = await Reporte.generarReporteSemanal({
+      fecha,
+      tipo,
+      idPersonal,
+    })
+
+    const totales = calcularTotalesPlanilla(semanal.items)
+
+    return res.status(200).json({
+      ok: true,
+      metadatos: {
+        ...Reporte.METADATOS_INSTITUCIONALES,
+        fecha_referencia: semanal.fechaReferencia,
+        inicio_semana: semanal.inicioSemana,
+        fin_semana: semanal.finSemana,
+        dias_habiles_semana: semanal.diasHabilesSemana,
+        tipo,
+        fecha_emision: Reporte.obtenerFechaHoyBolivia(),
+      },
+      dias: semanal.dias,
+      totales,
+      data: semanal.items,
     })
   } catch (err) {
     return next(err)

@@ -1,4 +1,5 @@
 const db = require('../config/db')
+const DiaExcepcional = require('./DiaExcepcional')
 const { formatearHoraCorta, obtenerIniciales } = require('../utils/commonUtils')
 
 const Asistencia = {}
@@ -455,7 +456,7 @@ Asistencia.getSerieUltimosDiasHabiles = async (fechasHabiles, gestion) => {
   const fechaDesde = fechasHabiles[0].fechaISO
   const fechaHasta = fechasHabiles[fechasHabiles.length - 1].fechaISO
 
-  const [[progRows], [marcasRows], [licRows]] = await Promise.all([
+  const [[progRows], [marcasRows], [licRows], diasExcepcionales] = await Promise.all([
     db.query(
       `SELECT h.dia_semana, COUNT(DISTINCT ah.id_personal) AS total
        FROM t_asignacion_horario ah
@@ -484,6 +485,7 @@ Asistencia.getSerieUltimosDiasHabiles = async (fechasHabiles, gestion) => {
          AND j.fecha_inicio <= ?`,
       [fechaDesde, fechaHasta],
     ),
+    DiaExcepcional.getActivasEnRango(fechaDesde, fechaHasta),
   ])
 
   const progPorDia = new Map(progRows.map((r) => [r.dia_semana, Number(r.total || 0)]))
@@ -522,17 +524,22 @@ Asistencia.getSerieUltimosDiasHabiles = async (fechasHabiles, gestion) => {
     const puntuales = puntualesSet.size
     const atrasos = atrasosSet.size
     const licencias = licenciasSet.size
-    const sinRegistro = Math.max(0, programados - puntuales - atrasos - licencias)
+    const diaEx = diasExcepcionales.get(d.fechaISO) || null
+    const esExento = Boolean(diaEx && DiaExcepcional.esExentoDeMarcacion(diaEx.tipo))
+    const sinRegistro = esExento
+      ? 0
+      : Math.max(0, programados - puntuales - atrasos - licencias)
 
     return {
       fecha: d.fechaISO,
       diaSemana: d.diaSemana,
       etiqueta: d.etiqueta,
-      programados,
+      programados: esExento ? 0 : programados,
       puntuales,
       atrasos,
       licencias,
       sinRegistro,
+      tipoExcepcional: diaEx ? diaEx.tipo : null,
     }
   })
 }

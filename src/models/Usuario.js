@@ -84,6 +84,13 @@ Usuario.getById = async (idUsuario) => {
   return Auth.formatearUsuarioRespuesta(rows[0])
 }
 
+Usuario.getByPersonalId = async (idPersonal) => {
+  const [rows] = await db.query(`${BASE_USUARIO_SELECT} WHERE u.id_personal = ? LIMIT 1`, [
+    idPersonal,
+  ])
+  return Auth.formatearUsuarioRespuesta(rows[0])
+}
+
 Usuario.existeUsername = async (nombreUsuario, excluirId = null) => {
   const [rows] = await db.query(
     excluirId
@@ -157,6 +164,24 @@ Usuario.updatePassword = async (idUsuario, contrasenaHash, debeCambiarContrasena
 
 Usuario.darBajaLogica = async (idUsuario) => {
   return Usuario.updateEstado(idUsuario, 'Inactivo')
+}
+
+Usuario.listarCorreosActivos = async () => {
+  const [rows] = await db.query(
+    `SELECT u.nombre_usuario
+     FROM t_usuario u
+     INNER JOIN t_personal p ON u.id_personal = p.id_personal
+     WHERE u.estado = 'Activo'
+       AND p.estado_laboral <> 'Baja Lógica'
+       AND u.nombre_usuario LIKE '%@%'`,
+  )
+  return [
+    ...new Set(
+      rows
+        .map((r) => String(r.nombre_usuario || '').trim().toLowerCase())
+        .filter((correo) => correo.includes('@')),
+    ),
+  ]
 }
 
 module.exports = Usuario
